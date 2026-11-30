@@ -1,9 +1,9 @@
 import { beijingDays, collect, sources } from "./sources.mjs";
 import { analyzeWithTicket, prepareAnalyses } from "./article-analysis.mjs";
 
-const origin = "https://9serendipity.github.io";
+export const feedOrigin = "https://9serendipity.github.io";
 const archiveUrl = "https://raw.githubusercontent.com/9Serendipity/everyday-news/feed-archive/archive.json";
-const apiHeaders = { "Access-Control-Allow-Origin": origin, "Cache-Control": "no-store" };
+const apiHeaders = { "Access-Control-Allow-Origin": feedOrigin, "Cache-Control": "no-store" };
 const analysisLimit = 50;
 
 function sourceState({ id, name, shortName, url }, status, checkedAt) {
@@ -15,7 +15,15 @@ async function storedSnapshot(db) {
   return data ? JSON.parse(data) : null;
 }
 
-async function archivedSnapshot() {
+async function archivedSnapshot(useArchive = true) {
+  if (!useArchive) {
+    return {
+      checkedAt: null,
+      days: beijingDays(),
+      sources: sources.map(source => sourceState(source, "pending", null)),
+      items: []
+    };
+  }
   const response = await fetch(archiveUrl, { redirect: "manual", signal: AbortSignal.timeout(5_000) });
   if (!response.ok) throw new Error("无法读取上次发布的资讯");
   const { items } = await response.json();
@@ -39,7 +47,7 @@ async function withSavedAnalyses(db, snapshot, aiEnabled) {
   return { ...snapshot, aiEnabled, items };
 }
 
-async function refreshSnapshot(db, aiEnabled) {
+async function refreshSnapshot(db, aiEnabled, useArchive) {
   const checkedAt = new Date().toISOString();
   const days = beijingDays(Date.parse(checkedAt));
   const results = await Promise.allSettled(sources.map(source => collect(source, days)));
@@ -50,7 +58,7 @@ async function refreshSnapshot(db, aiEnabled) {
   });
   if (sourceStates.every(source => source.status === "error")) return null;
 
-  const previous = await storedSnapshot(db) ?? await archivedSnapshot().catch(() => null);
+  const previous = await storedSnapshot(db) ?? await archivedSnapshot(useArchive).catch(() => null);
   const retained = previous?.items.filter(item => days.includes(item.day)) ?? [];
   const collected = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
   const merged = new Map(retained.map(item => [item.id, item]));
@@ -94,7 +102,7 @@ export default {
     const route = url.pathname;
     if (!["/latest", "/refresh", "/analysis-tickets", "/analyse"].includes(route)) return new Response(null, { status: 404 });
     const requestOrigin = request.headers.get("Origin");
-    if (requestOrigin && requestOrigin !== origin) return new Response(null, { status: 403 });
+    if (requestOrigin && requestOrigin !== feedOrigin) return new Response(null, { status: 403 });
     if (route === "/analyse" && request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
@@ -105,13 +113,13 @@ export default {
     const key = env.DEEPSEEK_API_KEY?.trim();
     try {
       if (route === "/latest" && request.method === "GET") {
-        const snapshot = await storedSnapshot(env.DB) ?? await archivedSnapshot();
+        const snapshot = await storedSnapshot(env.DB) ?? await archivedSnapshot(env.useArchive);
         return Response.json(await withSavedAnalyses(env.DB, snapshot, Boolean(key)), { headers: apiHeaders });
       }
       if (request.method !== "POST") return new Response(null, { status: 405, headers: apiHeaders });
-      if (requestOrigin !== origin) return new Response(null, { status: 403, headers: apiHeaders });
+      if (requestOrigin !== feedOrigin) return new Response(null, { status: 403, headers: apiHeaders });
       if (route === "/refresh") {
-        const result = await refreshSnapshot(env.DB, Boolean(key));
+        const result = await refreshSnapshot(env.DB, Boolean(key), env.useArchive);
         return result ? Response.json(result, { headers: apiHeaders }) : new Response(null, { status: 503, headers: apiHeaders });
       }
       if (!key) return new Response(null, { status: 503, headers: apiHeaders });

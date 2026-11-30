@@ -26,6 +26,12 @@ GitHub Actions 在提交代码或手动发布时部署静态文件。手动刷�
 
 [GitHub Pages 工作流文档](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
+## 更换资讯后台
+
+资讯服务可以用 Node.js 24 运行。安装依赖后执行 `npm start`，通过 `PORT` 设置监听端口。需要保留刷新结果与 AI 解读时，把 `FEED_DATABASE_PATH` 指向持久磁盘上的 SQLite 文件。服务通过 `/health` 提供健康检查。
+
+在 `site/app.js` 中的 `feedService` 配置里更换后台地址，再发布 GitHub Pages。网页访问地址无需随后台一起更换。
+
 ## 启用 DeepSeek
 
 生产环境在实时资讯服务中配置 `DEEPSEEK_API_KEY`。网站手动刷新后按文章保存解读结果，每小时最多尝试 50 条。用于解读的数据包括官方新闻标题、发布日期和正文的有限片段。

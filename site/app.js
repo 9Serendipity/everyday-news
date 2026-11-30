@@ -21,7 +21,13 @@
   });
   const directions = { positive: "偏正面", negative: "偏负面", neutral: "中性", unclear: "待观察" };
   const statuses = { ok: "已采集", error: "采集异常", pending: "待采集", demo: "演示" };
-  const feedService = "https://policy-radar-live-9serendipity.shadymint257.chatgpt.site";
+  const pageUrl = new URL(location.href);
+  const preview = pageUrl.searchParams.get("preview") === "aliyun";
+  const feedService = preview
+    ? "https://policy-preview-gxqekpovvi.cn-hangzhou.fcapp.run"
+    : "https://policy-radar-live-9serendipity.shadymint257.chatgpt.site";
+  const previewKey = preview ? readPreviewKey(pageUrl) : null;
+  const previewSnapshotStorage = "policyRadarPreviewSnapshot";
   const loadingFeed = "正在读取上次刷新结果…";
   const pageSize = 8;
   let limit = pageSize;
@@ -279,7 +285,7 @@
     optionList(categoryFilter, "全部主题", categories.map(value => [value, value]));
 
     const demo = feed.mode !== "live";
-    byId("feed-mode").textContent = demo ? "演示数据" : "官方资讯";
+    byId("feed-mode").textContent = preview ? "阿里云试用" : demo ? "演示数据" : "官方资讯";
     byId("feed-mode").classList.toggle("demo", demo);
     byId("hero-range").textContent = rangeText(displayDays);
     byId("brief-range").textContent = rangeText(displayDays);
@@ -318,9 +324,24 @@
     if (currentView && currentView !== "sources") renderRecords();
   }
 
+  function readPreviewKey(url) {
+    const key = /^#access=([A-Za-z0-9_-]{43})$/.exec(url.hash)?.[1];
+    if (key) {
+      url.hash = "";
+      history.replaceState(null, "", url);
+    }
+    try {
+      if (key) sessionStorage.setItem("policyRadarPreviewKey", key);
+      return key ?? sessionStorage.getItem("policyRadarPreviewKey");
+    } catch {
+      return key ?? null;
+    }
+  }
+
   async function loadFeed(path, method = "GET") {
     const response = await fetch(new URL(path, feedService), {
       method,
+      headers: previewKey ? { "X-Policy-Preview": previewKey } : undefined,
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
@@ -332,7 +353,16 @@
       || !Array.isArray(snapshot.days) || !Array.isArray(snapshot.sources) || !Array.isArray(snapshot.items)) {
       throw new Error("资讯数据格式有误");
     }
-    return { ...snapshot, mode: "live", generatedAt: snapshot.checkedAt };
+    const result = { ...snapshot, mode: "live", generatedAt: snapshot.checkedAt };
+    if (preview && result.checkedAt) {
+      try {
+        const previous = JSON.parse(localStorage.getItem(previewSnapshotStorage));
+        if (!previous?.checkedAt || result.checkedAt >= previous.checkedAt) {
+          localStorage.setItem(previewSnapshotStorage, JSON.stringify(result));
+        }
+      } catch {}
+    }
+    return result;
   }
 
   async function refreshFeed() {
@@ -409,10 +439,21 @@
   window.addEventListener("hashchange", showView);
   const local = location.protocol === "file:";
   const bundled = window.POLICY_FEED;
-  const empty = { mode: "live", days: [], sources: [], items: [], aiEnabled: true };
-  showFeed((local || bundled?.mode === "live") && bundled ? bundled : empty);
+  const empty = { mode: "live", days: [], sources: [], items: [], aiEnabled: !preview };
+  let savedPreview;
+  if (previewKey) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(previewSnapshotStorage));
+      if (Array.isArray(saved?.items) && Array.isArray(saved.sources) && Array.isArray(saved.days)) savedPreview = saved;
+    } catch {}
+  }
+  showFeed(savedPreview ?? ((local || bundled?.mode === "live") && bundled ? bundled : empty));
   showView();
-  if (!local) {
+  if (preview) document.title = "政策雷达 · 阿里云试用";
+  if (preview && !previewKey) {
+    refreshButton.disabled = true;
+    refreshStatus.textContent = "请通过你的阿里云试用链接打开。";
+  } else if (!local) {
     refreshStatus.textContent = loadingFeed;
     loadFeed("/latest").then(snapshot => {
       if (!feed.generatedAt || Date.parse(snapshot.generatedAt) > Date.parse(feed.generatedAt)) showFeed(snapshot);
