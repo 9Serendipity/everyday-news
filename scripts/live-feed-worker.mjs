@@ -79,10 +79,14 @@ async function refreshSnapshot(db, aiEnabled, useArchive) {
   ).bind(checkedAt, JSON.stringify(snapshot)).first("id");
   const current = await withSavedAnalyses(db, saved ? snapshot : await storedSnapshot(db), aiEnabled);
   const collectedIds = new Set(collected.map(item => item.id));
-  const analysisIds = aiEnabled
-    ? current.items.filter(item => collectedIds.has(item.id) && !item.analysis).slice(0, analysisLimit).map(item => item.id)
+  const analysisCandidates = aiEnabled
+    ? current.items.filter(item => collectedIds.has(item.id) && !item.analysis).map(item => item.id)
     : [];
-  return { ...current, analysisIds };
+  return {
+    ...current,
+    analysisIds: analysisCandidates.slice(0, analysisLimit),
+    ...(analysisCandidates.length > analysisLimit ? { analysisCandidates } : {})
+  };
 }
 
 async function analysisTickets(url, db) {

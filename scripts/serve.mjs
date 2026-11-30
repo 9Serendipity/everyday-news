@@ -62,7 +62,7 @@ const DB = {
   }
 };
 
-const env = { DB, DEEPSEEK_API_KEY: previewHash ? undefined : process.env.DEEPSEEK_API_KEY, useArchive: !previewHash };
+const env = { DB, DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, useArchive: !previewHash };
 const context = {
   waitUntil(promise) {
     promise.catch(error => console.warn("资讯任务暂缓", error.message));
@@ -77,7 +77,7 @@ function allowPreviewRequest(request, response) {
     response.writeHead(204, {
       ...headers,
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "X-Policy-Preview"
+      "Access-Control-Allow-Headers": "X-Policy-Preview, X-Analysis-Ticket"
     }).end();
     return false;
   }

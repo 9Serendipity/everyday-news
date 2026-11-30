@@ -9,6 +9,7 @@
   const beijingOffset = 8 * 60 * 60_000;
   const dayLength = 24 * 60 * 60_000;
   const feedDays = 7;
+  const analysisLimit = 50;
   const count = new Intl.NumberFormat("zh-CN");
   const dayFormat = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric"
@@ -28,6 +29,7 @@
     ? "https://policy-preview-gxqekpovvi.cn-hangzhou.fcapp.run"
     : "https://policy-radar-live-9serendipity.shadymint257.chatgpt.site";
   const previewKey = preview ? readPreviewKey(pageUrl) : null;
+  const feedHeaders = previewKey ? { "X-Policy-Preview": previewKey } : undefined;
   const previewSnapshotStorage = "policyRadarPreviewSnapshot";
   const loadingFeed = "正在读取上次刷新结果…";
   const pageSize = 8;
@@ -296,14 +298,14 @@
     optionList(categoryFilter, "全部主题", categories.map(value => [value, value]));
 
     const demo = feed.mode !== "live";
-    byId("feed-mode").textContent = preview ? "阿里云试用" : demo ? "演示数据" : "官方资讯";
+    byId("feed-mode").textContent = demo ? "演示数据" : "官方资讯";
     byId("feed-mode").classList.toggle("demo", demo);
     byId("hero-range").textContent = rangeText(displayDays);
     byId("brief-range").textContent = rangeText(displayDays);
     byId("metric-total").textContent = count.format(items.length);
     byId("metric-sources").textContent = count.format(sources.size);
     byId("metric-analysis").textContent = count.format(items.filter(item => item.analysis).length);
-    byId("analysis-label").textContent = demo ? "示例解读" : feed.aiEnabled ? "AI 解读" : "AI 解读 · 待配置";
+    byId("analysis-label").textContent = demo ? "示例解读" : feed.aiEnabled ? "DeepSeek 解读" : "AI 解读 · 待配置";
 
     const brief = items.slice(0, 3).map(briefItem);
     byId("brief-list").replaceChildren(...(brief.length ? brief : [node("li", "", "近 7 天暂无简报")]));
@@ -346,10 +348,38 @@
     }
   }
 
+  function readSavedFeed() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(previewSnapshotStorage));
+      if (Array.isArray(saved?.items) && Array.isArray(saved.sources) && Array.isArray(saved.days)) return saved;
+    } catch {}
+    return null;
+  }
+
+  function savePreviewFeed(snapshot) {
+    if (!preview || !snapshot.checkedAt) return snapshot;
+    const previous = readSavedFeed();
+    if (previous?.checkedAt > snapshot.checkedAt) return snapshot;
+
+    const retained = (previous?.items ?? []).filter(item => snapshot.days.includes(item.day));
+    const merged = new Map(retained.map(item => [item.id, item]));
+    for (const item of snapshot.items) {
+      const older = merged.get(item.id);
+      const analysis = item.analysis ?? (older?.title === item.title ? older?.analysis : undefined);
+      merged.set(item.id, analysis ? { ...item, analysis } : item);
+    }
+    const items = [...merged.values()].sort(
+      (first, second) => second.day.localeCompare(first.day) || first.sourceId.localeCompare(second.sourceId)
+    );
+    const current = { ...snapshot, items };
+    try { localStorage.setItem(previewSnapshotStorage, JSON.stringify(current)); } catch {}
+    return current;
+  }
+
   async function loadFeed(path, method = "GET") {
     const response = await fetch(new URL(path, feedService), {
       method,
-      headers: previewKey ? { "X-Policy-Preview": previewKey } : undefined,
+      headers: feedHeaders,
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
@@ -361,24 +391,7 @@
       || !Array.isArray(snapshot.days) || !Array.isArray(snapshot.sources) || !Array.isArray(snapshot.items)) {
       throw new Error("资讯数据格式有误");
     }
-    const result = { ...snapshot, mode: "live", generatedAt: snapshot.checkedAt };
-    if (preview && result.checkedAt) {
-      try {
-        const previous = JSON.parse(localStorage.getItem(previewSnapshotStorage));
-        if (!previous?.checkedAt || result.checkedAt >= previous.checkedAt) {
-          if (Array.isArray(previous?.items)) {
-            const retained = previous.items.filter(item => result.days.includes(item.day));
-            const merged = new Map(retained.map(item => [item.id, item]));
-            for (const item of result.items) merged.set(item.id, item);
-            result.items = [...merged.values()].sort(
-              (first, second) => second.day.localeCompare(first.day) || first.sourceId.localeCompare(second.sourceId)
-            );
-          }
-          localStorage.setItem(previewSnapshotStorage, JSON.stringify(result));
-        }
-      } catch {}
-    }
-    return result;
+    return savePreviewFeed({ ...snapshot, mode: "live", generatedAt: snapshot.checkedAt });
   }
 
   async function refreshFeed() {
@@ -396,21 +409,23 @@
       const unavailable = snapshot.sources.filter(source => source.status === "error").length;
       const partial = unavailable ? " " + count.format(unavailable) + " 个信源暂未响应。" : "";
       const message = "已刷新。" + result + partial;
-      const pending = snapshot.analysisIds ?? [];
+      const pending = (snapshot.analysisCandidates ?? snapshot.analysisIds ?? [])
+        .filter(id => itemsById.has(id) && !itemsById.get(id).analysis)
+        .slice(0, analysisLimit);
       refreshStatus.textContent = message;
       if (!pending.length) return;
 
       refreshButton.textContent = "解读中…";
       refreshStatus.textContent = message + " 正在解读 " + count.format(pending.length) + " 条资讯…";
       try {
-        const { requestAnalyses } = await import("./analysis-client.js?v=2");
+        const { requestAnalyses } = await import("./analysis-client.js?v=3");
         const completed = await requestAnalyses(feedService, pending, results => {
           const ready = new Map(results.map(({ id, analysis }) => [id, analysis]));
-          showFeed({
+          showFeed(savePreviewFeed({
             ...feed,
             items: feed.items.map(item => ready.has(item.id) ? { ...item, analysis: ready.get(item.id) } : item)
-          });
-        });
+          }));
+        }, feedHeaders);
         const finished = completed ? " 已显示 " + count.format(completed) + " 条 AI 解读。" : "";
         const later = completed < pending.length ? " 其余解读可在下次手动刷新时重试。" : "";
         refreshStatus.textContent = message + finished + later;
@@ -456,19 +471,12 @@
   const local = location.protocol === "file:";
   const bundled = window.POLICY_FEED;
   const empty = { mode: "live", days: [], sources: [], items: [], aiEnabled: !preview };
-  let savedPreview;
-  if (previewKey) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(previewSnapshotStorage));
-      if (Array.isArray(saved?.items) && Array.isArray(saved.sources) && Array.isArray(saved.days)) savedPreview = saved;
-    } catch {}
-  }
+  const savedPreview = previewKey ? readSavedFeed() : null;
   showFeed(savedPreview ?? ((local || bundled?.mode === "live") && bundled ? bundled : empty));
   showView();
-  if (preview) document.title = "政策雷达 · 阿里云试用";
   if (preview && !previewKey) {
     refreshButton.disabled = true;
-    refreshStatus.textContent = "请通过你的阿里云试用链接打开。";
+    refreshStatus.textContent = "请通过你的政策雷达专用链接打开。";
   } else if (!local) {
     refreshStatus.textContent = loadingFeed;
     loadFeed("/latest").then(snapshot => {
