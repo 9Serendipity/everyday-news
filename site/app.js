@@ -478,9 +478,13 @@
     refreshButton.disabled = true;
     refreshStatus.textContent = "请通过你的政策雷达专用链接打开。";
   } else if (!local) {
+    const initialFeed = feed;
     refreshStatus.textContent = loadingFeed;
     loadFeed("/latest").then(snapshot => {
       if (!feed.generatedAt || Date.parse(snapshot.generatedAt) > Date.parse(feed.generatedAt)) showFeed(snapshot);
+      else if (feed === initialFeed && feed.aiEnabled !== snapshot.aiEnabled) {
+        showFeed(savePreviewFeed({ ...feed, aiEnabled: snapshot.aiEnabled }));
+      }
       if (refreshStatus.textContent === loadingFeed) refreshStatus.textContent = "";
     }).catch(() => {
       if (refreshStatus.textContent === loadingFeed) refreshStatus.textContent = "暂时无法读取已保存的资讯。";
