@@ -90,13 +90,16 @@ export const sources = [
 
 const contextLimit = 4200;
 const encoder = new TextEncoder();
+const dayLength = 24 * 60 * 60_000;
+const feedDays = 7;
 
 export function beijingDay(time = Date.now()) {
   return new Date(time + 8 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
 export function beijingDays(time = Date.now()) {
-  return [beijingDay(time - 24 * 60 * 60_000), beijingDay(time)];
+  const start = time - (feedDays - 1) * dayLength;
+  return Array.from({ length: feedDays }, (_, index) => beijingDay(start + index * dayLength));
 }
 
 function clean(value) {

@@ -8,6 +8,7 @@
   let displayDays;
   const beijingOffset = 8 * 60 * 60_000;
   const dayLength = 24 * 60 * 60_000;
+  const feedDays = 7;
   const count = new Intl.NumberFormat("zh-CN");
   const dayFormat = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric"
@@ -55,11 +56,13 @@
   }
 
   function beijingDays(time = Date.now()) {
-    return [beijingDay(time - dayLength), beijingDay(time)];
+    const start = time - (feedDays - 1) * dayLength;
+    return Array.from({ length: feedDays }, (_, index) => beijingDay(start + index * dayLength));
   }
 
   function rangeText(days) {
-    return days.map(day => shortDayFormat.format(new Date(day + "T12:00:00+08:00"))).join("至");
+    const endpoints = days.length > 1 ? [days[0], days.at(-1)] : days;
+    return endpoints.map(day => shortDayFormat.format(new Date(day + "T12:00:00+08:00"))).join("至");
   }
 
   function dateText(day) {
@@ -154,7 +157,7 @@
     if (matches.length) return;
     const empty = node("div", "empty");
     const filtered = items.length > 0 && [query, sourceFilter, categoryFilter].some(control => control.value.trim());
-    empty.append(node("p", "", filtered ? "没有符合条件的资讯。" : "近两日暂无资讯。"));
+    empty.append(node("p", "", filtered ? "没有符合条件的资讯。" : "近 7 天暂无资讯。"));
     if (filtered) {
       const button = node("button", "button button-subtle", "清除筛选");
       button.type = "button";
@@ -221,7 +224,7 @@
 
   function showBrief() {
     const content = document.createDocumentFragment();
-    if (!items.length) content.append(node("p", "empty", "近两日暂无资讯。"));
+    if (!items.length) content.append(node("p", "empty", "近 7 天暂无资讯。"));
     for (const item of items) {
       const section = node("section", "dialog-section");
       const heading = node("h3");
@@ -231,7 +234,7 @@
       if (summary) section.append(node("p", "", summary));
       content.append(section);
     }
-    displayDialog("两日简报", rangeText(displayDays), content);
+    displayDialog("7 天简报", rangeText(displayDays), content);
   }
 
   function showRecord(item) {
@@ -278,7 +281,7 @@
   function showFeed(snapshot) {
     feed = snapshot;
     const generatedTime = Date.parse(feed.generatedAt);
-    displayDays = feed.days ?? beijingDays(Number.isFinite(generatedTime) ? generatedTime : Date.now());
+    displayDays = feed.days?.length ? feed.days : beijingDays(Number.isFinite(generatedTime) ? generatedTime : Date.now());
     const sourceList = feed.sources;
     sources = new Map(sourceList.map(source => [source.id, source]));
     items = feed.items.filter(item => displayDays.includes(item.day));
@@ -303,7 +306,7 @@
     byId("analysis-label").textContent = demo ? "示例解读" : feed.aiEnabled ? "AI 解读" : "AI 解读 · 待配置";
 
     const brief = items.slice(0, 3).map(briefItem);
-    byId("brief-list").replaceChildren(...(brief.length ? brief : [node("li", "", "近两日暂无简报")]));
+    byId("brief-list").replaceChildren(...(brief.length ? brief : [node("li", "", "近 7 天暂无简报")]));
     const sideSources = sourceList.slice(0, 4).map(source => {
       const summary = node("li");
       summary.append(node("span", "", source.shortName), sourceStatus(source));
@@ -314,7 +317,7 @@
     const tiles = sourceList.map(source => {
       const tile = node("article", "source-tile");
       const checked = source.checkedAt ? " · " + stampFormat.format(new Date(source.checkedAt)) + " 检查" : "";
-      const details = "两日收录 " + count.format(countsBySource.get(source.id) ?? 0) + " 条" + checked;
+      const details = "7 天收录 " + count.format(countsBySource.get(source.id) ?? 0) + " 条" + checked;
       tile.append(
         node("h2", "", source.name),
         node("p", "", details),
@@ -327,7 +330,7 @@
     byId("source-grid").replaceChildren(...tiles);
     byId("source-note").textContent = demo
       ? "正在查看演示快照。各栏目当前状态会随采集结果更新。"
-      : "此处显示上次刷新的结果。点「刷新资讯」查询北京时间当天和前一天的发布。";
+      : "此处显示上次刷新的结果。点「刷新资讯」采集北京时间最近 7 天的发布（含当天）。";
     byId("footer-update").textContent = updateText();
     if (currentView && currentView !== "sources") renderRecords();
   }
@@ -363,6 +366,14 @@
       try {
         const previous = JSON.parse(localStorage.getItem(previewSnapshotStorage));
         if (!previous?.checkedAt || result.checkedAt >= previous.checkedAt) {
+          if (Array.isArray(previous?.items)) {
+            const retained = previous.items.filter(item => result.days.includes(item.day));
+            const merged = new Map(retained.map(item => [item.id, item]));
+            for (const item of result.items) merged.set(item.id, item);
+            result.items = [...merged.values()].sort(
+              (first, second) => second.day.localeCompare(first.day) || first.sourceId.localeCompare(second.sourceId)
+            );
+          }
           localStorage.setItem(previewSnapshotStorage, JSON.stringify(result));
         }
       } catch {}
@@ -381,7 +392,7 @@
       showFeed(snapshot);
       const newItems = items.filter(item => !knownIds.has(item.id)).length;
       const result = newItems ? "新增 " + count.format(newItems) + " 条资讯。"
-        : items.length ? "暂无新增资讯。" : "近两日暂无资讯。";
+        : items.length ? "暂无新增资讯。" : "近 7 天暂无资讯。";
       const unavailable = snapshot.sources.filter(source => source.status === "error").length;
       const partial = unavailable ? " " + count.format(unavailable) + " 个信源暂未响应。" : "";
       const message = "已刷新。" + result + partial;

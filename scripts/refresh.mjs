@@ -42,7 +42,7 @@ async function loadLiveFeed(service, days) {
   if (!response.ok) throw new Error("HTTP " + response.status);
   const feed = await response.json();
   const checkedTime = Date.parse(feed.checkedAt);
-  if (!Number.isFinite(checkedTime) || beijingDays(checkedTime)[1] !== days[1]
+  if (!Number.isFinite(checkedTime) || beijingDays(checkedTime).at(-1) !== days.at(-1)
     || !Array.isArray(feed.sources) || !Array.isArray(feed.items)) {
     throw new Error("实时资讯与本次采集日期不一致或数据格式有误");
   }
@@ -144,7 +144,7 @@ for (let start = 0; start < readyToAnalyze.length; start += analysisConcurrency)
 
 const archive = { items };
 const workflowRunId = Number(process.env.GITHUB_RUN_ID) || undefined;
-const snapshot = { mode: "live", generatedAt: checkedAt, workflowRunId, aiEnabled, sources: sourceStates, items };
+const snapshot = { mode: "live", generatedAt: checkedAt, workflowRunId, aiEnabled, days, sources: sourceStates, items };
 await writeAtomic(archivePath, JSON.stringify(archive, null, 2) + "\n");
 await writeAtomic(outputPath, "window.POLICY_FEED = " + JSON.stringify(snapshot, null, 2) + ";\n");
 console.log("已生成发布数据，归档共 " + items.length + " 条。");

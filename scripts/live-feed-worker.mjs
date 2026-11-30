@@ -28,11 +28,13 @@ async function archivedSnapshot(useArchive = true) {
   if (!response.ok) throw new Error("无法读取上次发布的资讯");
   const { items } = await response.json();
   const lastDay = items.map(item => item.day).sort().at(-1);
+  const days = lastDay ? beijingDays(Date.parse(lastDay + "T12:00:00+08:00")) : [];
+  const retained = items.filter(item => days.includes(item.day));
   return {
     checkedAt: null,
-    days: lastDay ? beijingDays(Date.parse(lastDay + "T12:00:00+08:00")) : [],
-    sources: sources.map(source => sourceState(source, items.some(item => item.sourceId === source.id) ? "ok" : "pending", null)),
-    items
+    days,
+    sources: sources.map(source => sourceState(source, retained.some(item => item.sourceId === source.id) ? "ok" : "pending", null)),
+    items: retained
   };
 }
 
