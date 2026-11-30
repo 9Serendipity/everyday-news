@@ -174,7 +174,15 @@
   }
 
   function showView() {
-    const view = location.hash === "#sources" ? "sources" : "overview";
+    const hash = location.hash.slice(1);
+    const anchor = /^(overview|sources|main)(?:&|$)/.exec(hash)?.[1];
+    if (previewKey && new URLSearchParams(hash).get("access") !== previewKey) {
+      // The Home Screen shortcut keeps this URL, including the private fragment.
+      const shortcut = new URL(location.href);
+      shortcut.hash = (anchor ? anchor + "&" : "") + "access=" + previewKey;
+      history.replaceState(null, "", shortcut);
+    }
+    const view = anchor === "sources" ? "sources" : "overview";
     if (view === currentView) return;
     const first = !currentView;
     currentView = view;
@@ -325,16 +333,13 @@
   }
 
   function readPreviewKey(url) {
-    const key = /^#access=([A-Za-z0-9_-]{43})$/.exec(url.hash)?.[1];
-    if (key) {
-      url.hash = "";
-      history.replaceState(null, "", url);
-    }
+    const access = new URLSearchParams(url.hash.slice(1)).get("access");
+    const key = /^[A-Za-z0-9_-]{43}$/.test(access ?? "") ? access : null;
     try {
       if (key) sessionStorage.setItem("policyRadarPreviewKey", key);
       return key ?? sessionStorage.getItem("policyRadarPreviewKey");
     } catch {
-      return key ?? null;
+      return key;
     }
   }
 

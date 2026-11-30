@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "政策雷达",
+  "short_name": "政策雷达",
+  "lang": "zh-CN",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f9",
+  "theme_color": "#f4f5f9",
+  "icons": [
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "./app-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
