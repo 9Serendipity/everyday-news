@@ -309,7 +309,7 @@
 
     const brief = items.slice(0, 3).map(briefItem);
     byId("brief-list").replaceChildren(...(brief.length ? brief : [node("li", "", "近 7 天暂无简报")]));
-    const sideSources = sourceList.slice(0, 4).map(source => {
+    const sideSources = sourceList.map(source => {
       const summary = node("li");
       summary.append(node("span", "", source.shortName), sourceStatus(source));
       return summary;
