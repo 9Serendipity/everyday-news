@@ -5,7 +5,6 @@
   let sources;
   let items;
   let itemsById;
-  let displayDays;
   const beijingOffset = 8 * 60 * 60_000;
   const dayLength = 24 * 60 * 60_000;
   const feedDays = 7;
@@ -13,9 +12,6 @@
   const count = new Intl.NumberFormat("zh-CN");
   const dayFormat = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric"
-  });
-  const shortDayFormat = new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai", month: "long", day: "numeric"
   });
   const stampFormat = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", month: "numeric", day: "numeric",
@@ -38,9 +34,6 @@
   let previousFocus;
 
   const byId = id => document.getElementById(id);
-  const query = byId("query");
-  const sourceFilter = byId("source-filter");
-  const categoryFilter = byId("category-filter");
   const dialog = byId("detail-dialog");
   const dialogContent = byId("dialog-content");
   const refreshButton = byId("refresh-feed");
@@ -60,11 +53,6 @@
   function beijingDays(time = Date.now()) {
     const start = time - (feedDays - 1) * dayLength;
     return Array.from({ length: feedDays }, (_, index) => beijingDay(start + index * dayLength));
-  }
-
-  function rangeText(days) {
-    const endpoints = days.length > 1 ? [days[0], days.at(-1)] : days;
-    return endpoints.map(day => shortDayFormat.format(new Date(day + "T12:00:00+08:00"))).join("至");
   }
 
   function dateText(day) {
@@ -91,13 +79,6 @@
     return anchor;
   }
 
-  function itemButton(item, className) {
-    const button = node("button", className, item.title);
-    button.type = "button";
-    button.dataset.article = item.id;
-    return button;
-  }
-
   function directionBadge(direction) {
     return node("span", "direction " + direction, directions[direction] ?? directions.unclear);
   }
@@ -106,12 +87,6 @@
     const status = node("span", "source-status", statuses[source.status] ?? statuses.pending);
     status.dataset.status = source.status;
     return status;
-  }
-
-  function optionList(select, first, entries) {
-    const previous = select.value;
-    select.replaceChildren(new Option(first, ""), ...entries.map(([value, title]) => new Option(title, value)));
-    if (entries.some(([value]) => value === previous)) select.value = previous;
   }
 
   function createRecord(item) {
@@ -124,7 +99,10 @@
       node("span", "item-source", sourceName(item)),
       setDay(node("time"), item.day)
     );
-    headline.append(itemButton(item, "article-title"));
+    const titleButton = node("button", "article-title", item.title);
+    titleButton.type = "button";
+    titleButton.dataset.article = item.id;
+    headline.append(titleButton);
     main.append(meta, headline);
     const excerpt = item.analysis?.summary || item.excerpt;
     if (excerpt) main.append(node("p", "excerpt", excerpt));
@@ -136,46 +114,11 @@
     return article;
   }
 
-  function findRecords() {
-    const words = query.value.trim().toLocaleLowerCase("zh-CN").split(/\s+/).filter(Boolean);
-    return items.filter(item => {
-      if (sourceFilter.value && item.sourceId !== sourceFilter.value) return false;
-      if (categoryFilter.value && item.category !== categoryFilter.value) return false;
-      if (!words.length) return true;
-      const strings = [
-        item.title, item.excerpt, item.category, sourceName(item), item.analysis?.summary,
-        ...(item.analysis?.industries ?? [])
-      ];
-      const searchable = strings.join(" ").toLocaleLowerCase("zh-CN");
-      return words.every(word => searchable.includes(word));
-    });
-  }
-
   function renderRecords() {
-    const matches = findRecords();
-    byId("result-count").textContent = "共 " + count.format(matches.length) + " 条";
-    byId("feed-list").replaceChildren(...matches.slice(0, limit).map(createRecord));
-    byId("load-more").hidden = matches.length <= limit;
-    if (matches.length) return;
-    const empty = node("div", "empty");
-    const filtered = items.length > 0 && [query, sourceFilter, categoryFilter].some(control => control.value.trim());
-    empty.append(node("p", "", filtered ? "没有符合条件的资讯。" : "近 7 天暂无资讯。"));
-    if (filtered) {
-      const button = node("button", "button button-subtle", "清除筛选");
-      button.type = "button";
-      button.addEventListener("click", () => {
-        resetFilters();
-        renderRecords();
-        query.focus();
-      });
-      empty.append(button);
-    }
-    byId("feed-list").append(empty);
-  }
-
-  function resetFilters() {
-    for (const control of [query, sourceFilter, categoryFilter]) control.value = "";
-    limit = pageSize;
+    const records = items.slice(0, limit).map(createRecord);
+    if (!records.length) records.push(node("p", "empty", "近 7 天暂无资讯。"));
+    byId("feed-list").replaceChildren(...records);
+    byId("load-more").hidden = items.length <= limit;
   }
 
   function showView() {
@@ -192,22 +135,15 @@
     const first = !currentView;
     currentView = view;
     const overview = view === "overview";
-    byId("metrics").hidden = !overview;
-    byId("workspace").hidden = !overview;
+    byId("overview").hidden = !overview;
     byId("source-view").hidden = overview;
     for (const anchor of document.querySelectorAll("[data-view]")) {
       if (anchor.dataset.view === view) anchor.setAttribute("aria-current", "page");
       else anchor.removeAttribute("aria-current");
     }
-    resetFilters();
-    if (view !== "sources") renderRecords();
+    limit = pageSize;
+    if (overview) renderRecords();
     if (!first) window.scrollTo(0, 0);
-  }
-
-  function briefItem(item) {
-    const listItem = node("li");
-    listItem.append(node("span", "item-source", sourceName(item)), itemButton(item, "brief-link"));
-    return listItem;
   }
 
   function displayDialog(title, eyebrow, content) {
@@ -221,21 +157,6 @@
     }
     dialog.scrollTop = 0;
     heading.focus({ preventScroll: true });
-  }
-
-  function showBrief() {
-    const content = document.createDocumentFragment();
-    if (!items.length) content.append(node("p", "empty", "近 7 天暂无资讯。"));
-    for (const item of items) {
-      const section = node("section", "dialog-section");
-      const heading = node("h3");
-      heading.append(itemButton(item, "article-title"));
-      section.append(node("span", "item-source", sourceName(item)), heading);
-      const summary = item.analysis?.summary || item.excerpt;
-      if (summary) section.append(node("p", "", summary));
-      content.append(section);
-    }
-    displayDialog("7 天简报", rangeText(displayDays), content);
   }
 
   function showRecord(item) {
@@ -282,39 +203,25 @@
   function showFeed(snapshot) {
     feed = snapshot;
     const generatedTime = Date.parse(feed.generatedAt);
-    displayDays = feed.days?.length ? feed.days : beijingDays(Number.isFinite(generatedTime) ? generatedTime : Date.now());
+    const days = feed.days?.length ? feed.days : beijingDays(Number.isFinite(generatedTime) ? generatedTime : Date.now());
     const sourceList = feed.sources;
     sources = new Map(sourceList.map(source => [source.id, source]));
-    items = feed.items.filter(item => displayDays.includes(item.day));
+    items = feed.items.filter(item => days.includes(item.day));
     itemsById = new Map(items.map(item => [item.id, item]));
 
     const countsBySource = new Map();
     for (const item of items) {
       countsBySource.set(item.sourceId, (countsBySource.get(item.sourceId) ?? 0) + 1);
     }
-    optionList(sourceFilter, "全部信源", sourceList.map(source => [source.id, source.shortName]));
-    const categories = [...new Set(items.map(item => item.category).filter(Boolean))].sort();
-    optionList(categoryFilter, "全部主题", categories.map(value => [value, value]));
-
     const demo = feed.mode !== "live";
     byId("feed-mode").textContent = demo ? "演示数据" : "官方资讯";
     byId("feed-mode").classList.toggle("demo", demo);
-    const range = rangeText(displayDays);
-    byId("feed-range").textContent = range;
-    byId("brief-range").textContent = range;
-    byId("metric-total").textContent = count.format(items.length);
-    byId("metric-sources").textContent = count.format(sources.size);
-    byId("metric-analysis").textContent = count.format(items.filter(item => item.analysis).length);
-    byId("analysis-label").textContent = demo ? "示例解读" : feed.aiEnabled ? "DeepSeek 解读" : "AI 解读 · 待配置";
-
-    const brief = items.slice(0, 3).map(briefItem);
-    byId("brief-list").replaceChildren(...(brief.length ? brief : [node("li", "", "近 7 天暂无简报")]));
-    const sideSources = sourceList.map(source => {
-      const summary = node("li");
-      summary.append(node("span", "", source.shortName), sourceStatus(source));
-      return summary;
+    const statusRows = sourceList.map(source => {
+      const row = node("li");
+      row.append(node("span", "", source.shortName), sourceStatus(source));
+      return row;
     });
-    byId("side-sources").replaceChildren(...sideSources);
+    byId("source-status-list").replaceChildren(...statusRows);
 
     const tiles = sourceList.map(source => {
       const tile = node("article", "source-tile");
@@ -334,7 +241,7 @@
       ? "正在查看演示快照。各栏目当前状态会随采集结果更新。"
       : "此处显示上次刷新的结果。点「刷新资讯」采集北京时间最近 7 天的发布（含当天）。";
     byId("footer-update").textContent = updateText();
-    if (currentView && currentView !== "sources") renderRecords();
+    if (currentView === "overview") renderRecords();
   }
 
   function readPreviewKey(url) {
@@ -394,11 +301,16 @@
     return savePreviewFeed({ ...snapshot, mode: "live", generatedAt: snapshot.checkedAt });
   }
 
+  function setRefreshStatus(message, visible = false) {
+    refreshStatus.classList.toggle("sr-only", !visible);
+    refreshStatus.textContent = message;
+  }
+
   async function refreshFeed() {
     if (refreshButton.disabled) return;
     refreshButton.disabled = true;
     refreshButton.textContent = "刷新中…";
-    refreshStatus.textContent = "正在查询官方信源…";
+    setRefreshStatus("正在查询官方信源…");
     try {
       const snapshot = await loadFeed("/refresh", "POST");
       const knownIds = new Set(items.map(item => item.id));
@@ -412,11 +324,11 @@
       const pending = (snapshot.analysisCandidates ?? snapshot.analysisIds ?? [])
         .filter(id => itemsById.has(id) && !itemsById.get(id).analysis)
         .slice(0, analysisLimit);
-      refreshStatus.textContent = message;
+      setRefreshStatus(message);
       if (!pending.length) return;
 
       refreshButton.textContent = "解读中…";
-      refreshStatus.textContent = message + " 正在解读 " + count.format(pending.length) + " 条资讯…";
+      setRefreshStatus(message + " 正在解读 " + count.format(pending.length) + " 条资讯…");
       try {
         const { requestAnalyses } = await import("./analysis-client.js?v=3");
         const completed = await requestAnalyses(feedService, pending, results => {
@@ -427,13 +339,13 @@
           }));
         }, feedHeaders);
         const finished = completed ? " 已显示 " + count.format(completed) + " 条 AI 解读。" : "";
-        const later = completed < pending.length ? " 其余解读可在下次手动刷新时重试。" : "";
-        refreshStatus.textContent = message + finished + later;
+        if (completed < pending.length) setRefreshStatus("部分资讯可在下次刷新时重试解读。", true);
+        else setRefreshStatus(message + finished);
       } catch {
-        refreshStatus.textContent = message + " 下次手动刷新时可重试 AI 解读。";
+        setRefreshStatus("下次手动刷新时可重试 AI 解读。", true);
       }
     } catch {
-      refreshStatus.textContent = "刷新未完成，当前显示已保存的资讯。";
+      setRefreshStatus("刷新未完成，当前显示已保存的资讯。", true);
     } finally {
       refreshButton.disabled = false;
       refreshButton.textContent = "刷新资讯";
@@ -441,25 +353,14 @@
   }
 
   document.addEventListener("click", event => {
-    const button = event.target.closest("button[data-article], button[data-brief]");
+    const button = event.target.closest("button[data-article]");
     if (!button) return;
-    if (button.hasAttribute("data-brief")) showBrief();
-    else {
-      const item = itemsById.get(button.dataset.article);
-      if (item) showRecord(item);
-    }
+    const item = itemsById.get(button.dataset.article);
+    if (item) showRecord(item);
   });
   dialog.addEventListener("close", () => {
     if (previousFocus?.isConnected) previousFocus.focus();
   });
-  for (const [control, event] of [
-    [query, "input"], [sourceFilter, "change"], [categoryFilter, "change"]
-  ]) {
-    control.addEventListener(event, () => {
-      limit = pageSize;
-      renderRecords();
-    });
-  }
   byId("load-more").addEventListener("click", () => {
     const previousLimit = limit;
     limit += pageSize;
@@ -476,18 +377,18 @@
   showView();
   if (preview && !previewKey) {
     refreshButton.disabled = true;
-    refreshStatus.textContent = "请通过你的政策雷达专用链接打开。";
+    setRefreshStatus("请通过你的政策雷达专用链接打开。", true);
   } else if (!local) {
     const initialFeed = feed;
-    refreshStatus.textContent = loadingFeed;
+    setRefreshStatus(loadingFeed);
     loadFeed("/latest").then(snapshot => {
       if (!feed.generatedAt || Date.parse(snapshot.generatedAt) > Date.parse(feed.generatedAt)) showFeed(snapshot);
       else if (feed === initialFeed && feed.aiEnabled !== snapshot.aiEnabled) {
         showFeed(savePreviewFeed({ ...feed, aiEnabled: snapshot.aiEnabled }));
       }
-      if (refreshStatus.textContent === loadingFeed) refreshStatus.textContent = "";
+      if (refreshStatus.textContent === loadingFeed) setRefreshStatus("");
     }).catch(() => {
-      if (refreshStatus.textContent === loadingFeed) refreshStatus.textContent = "暂时无法读取已保存的资讯。";
+      if (refreshStatus.textContent === loadingFeed) setRefreshStatus("暂时无法读取已保存的资讯。", true);
     });
   }
 })();

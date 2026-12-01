@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#f4f5f9">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="政策雷达">
-  <meta name="description" content="政策雷达汇集最近 7 天发布的官方政策、监管动态和产业新闻，提供简报与原文链接。">
+  <meta name="description" content="政策雷达汇集最近 7 天发布的官方政策、监管动态和产业新闻，提供原文链接与解读。">
   <title>政策雷达 · 政策与市场观察</title>
   <link rel="icon" href="./favicon.png" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=7">
+  <link rel="stylesheet" href="./style.css?v=8">
   <script defer src="./feed-data.js"></script>
-  <script defer src="./app.js?v=15"></script>
+  <script defer src="./app.js?v=16"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳至内容</a>
@@ -32,50 +32,21 @@
   </header>
 
   <main class="shell main" id="main">
-    <section class="metrics" id="metrics" aria-label="收录和分析概况">
-      <div class="metric"><span class="metric-label">7 天收录</span><strong id="metric-total"></strong></div>
-      <div class="metric"><span class="metric-label">官方信源</span><strong id="metric-sources"></strong></div>
-      <div class="metric"><span class="metric-label" id="analysis-label">AI 解读</span><strong id="metric-analysis"></strong></div>
-    </section>
-
-    <div class="workspace" id="workspace">
-      <section id="feed-pane" aria-labelledby="feed-heading">
-        <header class="section-heading">
-          <div class="feed-title">
-            <h1 id="feed-heading">近 7 天快讯</h1>
-            <p id="feed-range" class="feed-range"></p>
-          </div>
-          <div class="feed-actions">
-            <span id="result-count" class="count" aria-live="polite"></span>
-            <button type="button" id="refresh-feed" class="button button-subtle">刷新资讯</button>
-          </div>
+    <div id="overview">
+      <section class="source-overview" aria-labelledby="source-status-heading">
+        <header class="source-overview-header">
+          <h1 id="source-status-heading">信源状态</h1>
+          <button type="button" id="refresh-feed" class="button button-subtle">刷新资讯</button>
         </header>
-        <p id="refresh-feed-status" class="refresh-status" role="status"></p>
-        <div class="filters">
-          <label class="search">
-            <span class="search-icon" aria-hidden="true"></span>
-            <span class="sr-only">搜索资讯</span>
-            <input id="query" type="search" placeholder="搜索标题、内容或行业" spellcheck="false">
-          </label>
-          <label class="select-field"><span class="sr-only">信源</span><select id="source-filter"></select></label>
-          <label class="select-field"><span class="sr-only">主题</span><select id="category-filter"></select></label>
-        </div>
+        <ul id="source-status-list" class="source-status-list"></ul>
+        <p id="refresh-feed-status" class="refresh-status sr-only" role="status"></p>
+      </section>
+
+      <section id="feed-pane" aria-label="近 7 天资讯">
         <div class="feed-list" id="feed-list"></div>
         <button type="button" id="load-more" class="button button-subtle load-more" hidden>加载更多</button>
         <noscript><p class="empty">请启用 JavaScript 查看资讯。</p></noscript>
       </section>
-
-      <aside class="sidebar" id="home-sidebar" aria-label="简报和信源">
-        <section class="brief-card" aria-labelledby="brief-title">
-          <div class="side-heading"><h2 id="brief-title">7 天简报</h2><span class="brief-range" id="brief-range"></span></div>
-          <ul id="brief-list" class="brief-list"></ul>
-          <button type="button" class="side-action" data-brief>查看完整简报</button>
-        </section>
-        <section class="source-card" aria-labelledby="side-sources-title">
-          <div class="side-heading"><h2 id="side-sources-title">信源状态</h2></div>
-          <ul id="side-sources" class="side-sources"></ul>
-        </section>
-      </aside>
     </div>
 
     <section id="source-view" hidden aria-labelledby="sources-heading">
