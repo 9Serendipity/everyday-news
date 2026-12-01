@@ -192,7 +192,6 @@
     const first = !currentView;
     currentView = view;
     const overview = view === "overview";
-    byId("home-hero").hidden = !overview;
     byId("metrics").hidden = !overview;
     byId("workspace").hidden = !overview;
     byId("source-view").hidden = overview;
@@ -300,8 +299,9 @@
     const demo = feed.mode !== "live";
     byId("feed-mode").textContent = demo ? "演示数据" : "官方资讯";
     byId("feed-mode").classList.toggle("demo", demo);
-    byId("hero-range").textContent = rangeText(displayDays);
-    byId("brief-range").textContent = rangeText(displayDays);
+    const range = rangeText(displayDays);
+    byId("feed-range").textContent = range;
+    byId("brief-range").textContent = range;
     byId("metric-total").textContent = count.format(items.length);
     byId("metric-sources").textContent = count.format(sources.size);
     byId("metric-analysis").textContent = count.format(items.filter(item => item.analysis).length);
