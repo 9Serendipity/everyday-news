@@ -1,5 +1,6 @@
 import { beijingDays, collect, sources } from "./sources.mjs";
 import { analyzeWithTicket, prepareAnalyses } from "./article-analysis.mjs";
+import { readHotlists } from "./hotlists.mjs";
 
 export const feedOrigin = "https://9serendipity.github.io";
 const archiveUrl = "https://raw.githubusercontent.com/9Serendipity/everyday-news/feed-archive/archive.json";
@@ -106,9 +107,13 @@ export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
     const route = url.pathname;
-    if (!["/latest", "/refresh", "/analysis-tickets", "/analyse"].includes(route)) return new Response(null, { status: 404 });
+    if (!["/latest", "/refresh", "/analysis-tickets", "/analyse", "/hotlists"].includes(route)) return new Response(null, { status: 404 });
     const requestOrigin = request.headers.get("Origin");
     if (requestOrigin && requestOrigin !== feedOrigin) return new Response(null, { status: 403 });
+    if (route === "/hotlists") {
+      if (request.method !== "GET") return new Response(null, { status: 405, headers: apiHeaders });
+      return Response.json({ boards: await readHotlists() }, { headers: apiHeaders });
+    }
     if (route === "/analyse" && request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,

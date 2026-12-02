@@ -11,9 +11,9 @@
   <link rel="icon" href="./favicon.png" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=9">
+  <link rel="stylesheet" href="./style.css?v=10">
   <script defer src="./feed-data.js"></script>
-  <script defer src="./app.js?v=17"></script>
+  <script defer src="./app.js?v=18"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳至内容</a>
@@ -49,11 +49,26 @@
       </section>
     </div>
 
-    <section id="newsnow-view" class="newsnow-view" hidden aria-labelledby="newsnow-heading">
+    <section id="newsnow-view" hidden aria-labelledby="newsnow-heading">
       <h1 id="newsnow-heading" class="sr-only">NewsNow 热榜</h1>
-      <iframe id="newsnow-frame" class="newsnow-frame" title="NewsNow 热榜"
-        data-src="https://newsnow.busiyi.world/c/hottest" referrerpolicy="no-referrer"
-        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+      <div class="hotlist-actions">
+        <p id="hotlist-status" class="sr-only" role="status"></p>
+        <button type="button" id="refresh-hotlists" class="button button-subtle">刷新热榜</button>
+      </div>
+      <div class="hotlist-grid" id="hotlist-grid">
+        <section class="hotlist-card" data-hotlist="github" aria-labelledby="github-heading">
+          <h2 id="github-heading">GitHub</h2>
+          <div class="hotlist-content"></div>
+        </section>
+        <section class="hotlist-card" data-hotlist="kaopu" aria-labelledby="kaopu-heading">
+          <h2 id="kaopu-heading">靠谱新闻</h2>
+          <div class="hotlist-content"></div>
+        </section>
+        <section class="hotlist-card" data-hotlist="cls" aria-labelledby="cls-heading">
+          <h2 id="cls-heading">财联社热门</h2>
+          <div class="hotlist-content"></div>
+        </section>
+      </div>
     </section>
   </main>
 

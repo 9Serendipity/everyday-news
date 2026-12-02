@@ -21,9 +21,10 @@
   const statuses = { ok: "已采集", error: "采集异常", pending: "待采集", demo: "演示" };
   const pageUrl = new URL(location.href);
   const preview = pageUrl.searchParams.get("preview") === "aliyun";
+  const publicFeedService = "https://policy-radar-live-9serendipity.shadymint257.chatgpt.site";
   const feedService = preview
     ? "https://policy-preview-gxqekpovvi.cn-hangzhou.fcapp.run"
-    : "https://policy-radar-live-9serendipity.shadymint257.chatgpt.site";
+    : publicFeedService;
   const previewKey = preview ? readPreviewKey(pageUrl) : null;
   const feedHeaders = previewKey ? { "X-Policy-Preview": previewKey } : undefined;
   const previewSnapshotStorage = "policyRadarPreviewSnapshot";
@@ -32,13 +33,19 @@
   let limit = pageSize;
   let currentView = "";
   let previousFocus;
+  const hotlistStorage = "policyRadarHotlists";
+  const hotlistPreviewCount = 8;
+  let hotlistsOpened = false;
+  let hotlists = new Map();
 
   const byId = id => document.getElementById(id);
   const dialog = byId("detail-dialog");
   const dialogContent = byId("dialog-content");
   const refreshButton = byId("refresh-feed");
   const refreshStatus = byId("refresh-feed-status");
-  const newsnowFrame = byId("newsnow-frame");
+  const refreshHotlistsButton = byId("refresh-hotlists");
+  const hotlistStatus = byId("hotlist-status");
+  const hotlistCards = [...document.querySelectorAll("[data-hotlist]")];
 
   function node(tag, className, value) {
     const element = document.createElement(tag);
@@ -122,6 +129,105 @@
     byId("load-more").hidden = items.length <= limit;
   }
 
+  function hotlistItems(items, start) {
+    const list = node("ol", "hotlist-items");
+    list.start = start;
+    for (const item of items) {
+      const row = node("li");
+      row.append(externalLink(item.url, item.title, ""));
+      list.append(row);
+    }
+    return list;
+  }
+
+  function renderHotlists(loading = false) {
+    for (const card of hotlistCards) {
+      const board = hotlists.get(card.dataset.hotlist);
+      const entries = (board?.items ?? []).filter(item =>
+        typeof item?.title === "string" && typeof item.url === "string" && item.url.startsWith("https://"));
+      const content = card.querySelector(".hotlist-content");
+      const wasOpen = content.querySelector("details")?.open;
+      const elements = [];
+      if (entries.length) {
+        elements.push(hotlistItems(entries.slice(0, hotlistPreviewCount), 1));
+        if (entries.length > hotlistPreviewCount) {
+          const more = node("details", "hotlist-more");
+          more.open = Boolean(wasOpen);
+          more.append(node("summary", "", "查看更多"), hotlistItems(entries.slice(hotlistPreviewCount), hotlistPreviewCount + 1));
+          elements.push(more);
+        }
+      }
+      if (!entries.length || board?.status !== "ok") {
+        let text = "暂时无法加载";
+        if (loading && !entries.length) text = "正在加载…";
+        if (entries.length) {
+          const timestamp = Date.parse(board.updatedAt);
+          text = Number.isFinite(timestamp) ? "显示 " + stampFormat.format(timestamp) + " 的榜单" : "显示上次保存的榜单";
+        }
+        elements.push(node("p", "hotlist-note", text));
+      }
+      content.replaceChildren(...elements);
+    }
+  }
+
+  function hotlistBoards(payload) {
+    const boards = Array.isArray(payload?.boards) ? payload.boards : [];
+    return boards.filter(board => Array.isArray(board?.items) && board.items.length);
+  }
+
+  async function readHotlistUpdates() {
+    const result = await fetchJson(new URL("/hotlists", publicFeedService)).catch(() => null);
+    const updates = new Map(hotlistBoards(result).map(board => [board.id, board]));
+    const missing = hotlistCards.map(card => card.dataset.hotlist)
+      .filter(id => !updates.has(id) && !hotlists.has(id));
+    if (missing.length) {
+      const saved = await fetchJson(new URL("./hotlists.json", pageUrl)).catch(() => null);
+      for (const board of hotlistBoards(saved)) {
+        if (missing.includes(board.id)) updates.set(board.id, { ...board, status: "stale" });
+      }
+    }
+    return updates;
+  }
+
+  async function refreshHotlists() {
+    if (refreshHotlistsButton.disabled) return;
+    refreshHotlistsButton.disabled = true;
+    refreshHotlistsButton.textContent = "刷新中…";
+    hotlistStatus.textContent = "正在读取热榜";
+    byId("hotlist-grid").setAttribute("aria-busy", "true");
+    try {
+      const updates = await readHotlistUpdates();
+      for (const card of hotlistCards) {
+        const id = card.dataset.hotlist;
+        const board = updates.get(id);
+        if (board) hotlists.set(id, board);
+        else if (hotlists.has(id)) hotlists.set(id, { ...hotlists.get(id), status: "stale" });
+      }
+      const updatedCount = [...hotlists.values()].filter(board => board.status === "ok").length;
+      if (updatedCount === hotlistCards.length) hotlistStatus.textContent = "热榜已更新";
+      else hotlistStatus.textContent = updatedCount ? "部分榜单暂时无法更新" : "暂时无法刷新热榜";
+    } finally {
+      try { localStorage.setItem(hotlistStorage, JSON.stringify([...hotlists.values()])); } catch {}
+      renderHotlists();
+      byId("hotlist-grid").setAttribute("aria-busy", "false");
+      refreshHotlistsButton.textContent = "刷新热榜";
+      refreshHotlistsButton.disabled = false;
+    }
+  }
+
+  function openHotlists() {
+    if (hotlistsOpened) return;
+    hotlistsOpened = true;
+    try {
+      const saved = JSON.parse(localStorage.getItem(hotlistStorage));
+      if (Array.isArray(saved)) {
+        hotlists = new Map(saved.filter(board => Array.isArray(board?.items)).map(board => [board.id, board]));
+      }
+    } catch {}
+    renderHotlists(true);
+    void refreshHotlists();
+  }
+
   function showView() {
     const hash = location.hash.slice(1);
     const anchor = /^(overview|newsnow|sources|main)(?:&|$)/.exec(hash)?.[1];
@@ -142,13 +248,12 @@
     byId("newsnow-view").hidden = !newsnow;
     byId("feed-mode").hidden = newsnow;
     byId("policy-footer").hidden = newsnow;
-    document.body.classList.toggle("newsnow-open", newsnow);
     for (const link of document.querySelectorAll("[data-view]")) {
       if (link.dataset.view === view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    if (newsnow && !newsnowFrame.hasAttribute("src")) newsnowFrame.src = newsnowFrame.dataset.src;
-    if (!newsnow) {
+    if (newsnow) openHotlists();
+    else {
       limit = pageSize;
       renderRecords();
     }
@@ -271,17 +376,21 @@
     return current;
   }
 
-  async function loadFeed(path, method = "GET") {
-    const response = await fetch(new URL(path, feedService), {
+  async function fetchJson(url, method = "GET", headers) {
+    const response = await fetch(url, {
       method,
-      headers: feedHeaders,
+      headers,
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(method === "POST" ? 22_000 : 8_000)
     });
     if (!response.ok) throw new Error("资讯服务暂不可用");
-    const snapshot = await response.json();
+    return response.json();
+  }
+
+  async function loadFeed(path, method = "GET") {
+    const snapshot = await fetchJson(new URL(path, feedService), method, feedHeaders);
     if ((snapshot?.checkedAt !== null && !Number.isFinite(Date.parse(snapshot?.checkedAt)))
       || !Array.isArray(snapshot.days) || !Array.isArray(snapshot.sources) || !Array.isArray(snapshot.items)) {
       throw new Error("资讯数据格式有误");
@@ -356,6 +465,7 @@
     byId("feed-list").querySelectorAll(".article-title")[previousLimit]?.focus();
   });
   refreshButton.addEventListener("click", refreshFeed);
+  refreshHotlistsButton.addEventListener("click", refreshHotlists);
   window.addEventListener("hashchange", showView);
   const local = location.protocol === "file:";
   const bundled = window.POLICY_FEED;
