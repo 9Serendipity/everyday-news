@@ -38,6 +38,7 @@
   const dialogContent = byId("dialog-content");
   const refreshButton = byId("refresh-feed");
   const refreshStatus = byId("refresh-feed-status");
+  const newsnowFrame = byId("newsnow-frame");
 
   function node(tag, className, value) {
     const element = document.createElement(tag);
@@ -123,26 +124,34 @@
 
   function showView() {
     const hash = location.hash.slice(1);
-    const anchor = /^(overview|sources|main)(?:&|$)/.exec(hash)?.[1];
+    const anchor = /^(overview|newsnow|sources|main)(?:&|$)/.exec(hash)?.[1];
     if (previewKey && new URLSearchParams(hash).get("access") !== previewKey) {
       // The Home Screen shortcut keeps this URL, including the private fragment.
       const shortcut = new URL(location.href);
       shortcut.hash = (anchor ? anchor + "&" : "") + "access=" + previewKey;
       history.replaceState(null, "", shortcut);
     }
-    const view = anchor === "sources" ? "sources" : "overview";
+    let view = "overview";
+    if (anchor === "newsnow" || anchor === "sources") view = "newsnow";
+    if (anchor === "main" && currentView) view = currentView;
     if (view === currentView) return;
     const first = !currentView;
     currentView = view;
-    const overview = view === "overview";
-    byId("overview").hidden = !overview;
-    byId("source-view").hidden = overview;
-    for (const anchor of document.querySelectorAll("[data-view]")) {
-      if (anchor.dataset.view === view) anchor.setAttribute("aria-current", "page");
-      else anchor.removeAttribute("aria-current");
+    const newsnow = view === "newsnow";
+    byId("overview").hidden = newsnow;
+    byId("newsnow-view").hidden = !newsnow;
+    byId("feed-mode").hidden = newsnow;
+    byId("policy-footer").hidden = newsnow;
+    document.body.classList.toggle("newsnow-open", newsnow);
+    for (const link of document.querySelectorAll("[data-view]")) {
+      if (link.dataset.view === view) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
     }
-    limit = pageSize;
-    if (overview) renderRecords();
+    if (newsnow && !newsnowFrame.hasAttribute("src")) newsnowFrame.src = newsnowFrame.dataset.src;
+    if (!newsnow) {
+      limit = pageSize;
+      renderRecords();
+    }
     if (!first) window.scrollTo(0, 0);
   }
 
@@ -209,10 +218,6 @@
     items = feed.items.filter(item => days.includes(item.day));
     itemsById = new Map(items.map(item => [item.id, item]));
 
-    const countsBySource = new Map();
-    for (const item of items) {
-      countsBySource.set(item.sourceId, (countsBySource.get(item.sourceId) ?? 0) + 1);
-    }
     const demo = feed.mode !== "live";
     byId("feed-mode").textContent = demo ? "演示数据" : "官方资讯";
     byId("feed-mode").classList.toggle("demo", demo);
@@ -223,23 +228,6 @@
     });
     byId("source-status-list").replaceChildren(...statusRows);
 
-    const tiles = sourceList.map(source => {
-      const tile = node("article", "source-tile");
-      const checked = source.checkedAt ? " · " + stampFormat.format(new Date(source.checkedAt)) + " 检查" : "";
-      const details = "7 天收录 " + count.format(countsBySource.get(source.id) ?? 0) + " 条" + checked;
-      tile.append(
-        node("h2", "", source.name),
-        node("p", "", details),
-        sourceStatus(source),
-        node("br"),
-        externalLink(source.url, "打开官方栏目", "side-action")
-      );
-      return tile;
-    });
-    byId("source-grid").replaceChildren(...tiles);
-    byId("source-note").textContent = demo
-      ? "正在查看演示快照。各栏目当前状态会随采集结果更新。"
-      : "此处显示上次刷新的结果。点「刷新资讯」采集北京时间最近 7 天的发布（含当天）。";
     byId("footer-update").textContent = updateText();
     if (currentView === "overview") renderRecords();
   }

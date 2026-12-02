@@ -11,9 +11,9 @@
   <link rel="icon" href="./favicon.png" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./style.css?v=9">
   <script defer src="./feed-data.js"></script>
-  <script defer src="./app.js?v=16"></script>
+  <script defer src="./app.js?v=17"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳至内容</a>
@@ -25,7 +25,7 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="#overview" data-view="overview" aria-current="page">近 7 天资讯</a>
-        <a href="https://newsnow.busiyi.world/c/hottest" target="_blank" rel="noopener noreferrer" aria-label="信源，在新页面打开 NewsNow 热榜">信源</a>
+        <a href="#newsnow" data-view="newsnow">NewsNow 热榜</a>
       </nav>
       <span id="feed-mode" class="mode"></span>
     </div>
@@ -49,17 +49,15 @@
       </section>
     </div>
 
-    <section id="source-view" hidden aria-labelledby="sources-heading">
-      <header class="page-heading">
-        <h1 id="sources-heading">官方信源</h1>
-        <p>查看各来源的采集状态、收录数量和公开栏目。</p>
-      </header>
-      <p id="source-note" class="source-note"></p>
-      <div class="source-grid" id="source-grid"></div>
+    <section id="newsnow-view" class="newsnow-view" hidden aria-labelledby="newsnow-heading">
+      <h1 id="newsnow-heading" class="sr-only">NewsNow 热榜</h1>
+      <iframe id="newsnow-frame" class="newsnow-frame" title="NewsNow 热榜"
+        data-src="https://newsnow.busiyi.world/c/hottest" referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
     </section>
   </main>
 
-  <footer class="shell footer">
+  <footer class="shell footer" id="policy-footer">
     <span>政策雷达</span>
     <span id="footer-update"></span>
   </footer>
