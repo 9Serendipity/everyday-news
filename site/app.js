@@ -129,12 +129,22 @@
     byId("load-more").hidden = items.length <= limit;
   }
 
-  function hotlistItems(items, start) {
+  function hotlistItems(items, start, includeAnalysis) {
     const list = node("ol", "hotlist-items");
     list.start = start;
     for (const item of items) {
       const row = node("li");
-      row.append(externalLink(item.url, item.title, ""));
+      const link = externalLink(item.url, item.title, "");
+      const repo = includeAnalysis && /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/?$/i.exec(item.url)?.[1];
+      if (repo) {
+        const project = node("div", "hotlist-project");
+        const button = node("button", "hotlist-analysis", "解读");
+        button.type = "button";
+        button.dataset.githubRepo = repo;
+        button.setAttribute("aria-label", repo + " 的 DeepSeek 解读");
+        project.append(link, button);
+        row.append(project);
+      } else row.append(link);
       list.append(row);
     }
     return list;
@@ -142,18 +152,21 @@
 
   function renderHotlists(loading = false) {
     for (const card of hotlistCards) {
-      const board = hotlists.get(card.dataset.hotlist);
+      const id = card.dataset.hotlist;
+      const board = hotlists.get(id);
+      const includeAnalysis = id === "github" && Boolean(previewKey);
       const entries = (board?.items ?? []).filter(item =>
         typeof item?.title === "string" && typeof item.url === "string" && item.url.startsWith("https://"));
       const content = card.querySelector(".hotlist-content");
       const wasOpen = content.querySelector("details")?.open;
       const elements = [];
       if (entries.length) {
-        elements.push(hotlistItems(entries.slice(0, hotlistPreviewCount), 1));
+        elements.push(hotlistItems(entries.slice(0, hotlistPreviewCount), 1, includeAnalysis));
         if (entries.length > hotlistPreviewCount) {
           const more = node("details", "hotlist-more");
           more.open = Boolean(wasOpen);
-          more.append(node("summary", "", "查看更多"), hotlistItems(entries.slice(hotlistPreviewCount), hotlistPreviewCount + 1));
+          const rest = hotlistItems(entries.slice(hotlistPreviewCount), hotlistPreviewCount + 1, includeAnalysis);
+          more.append(node("summary", "", "查看更多"), rest);
           elements.push(more);
         }
       }
@@ -273,6 +286,47 @@
     heading.focus({ preventScroll: true });
   }
 
+  async function githubAnalysisProof() {
+    const encoder = new TextEncoder();
+    const sha256 = async value => {
+      const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    };
+    const fingerprint = await sha256(previewKey);
+    return sha256("policy-radar:github-analysis:v1:" + fingerprint);
+  }
+
+  async function showGithubAnalysis(repo) {
+    const content = node("section", "dialog-section");
+    content.setAttribute("aria-live", "polite");
+    const status = node("p", "", "正在读取项目资料…");
+    content.append(status);
+    displayDialog(repo, "DeepSeek 解读", content);
+    try {
+      const url = new URL("/github-analysis", publicFeedService);
+      url.searchParams.set("repo", repo);
+      const proof = await githubAnalysisProof();
+      const result = await fetchJson(url, "POST", { Authorization: "Bearer " + proof }, 45_000);
+      if (result.state !== "done") {
+        const messages = {
+          running: "正在生成解读，请稍后再点一次查看。",
+          no_source: "这个项目暂时没有可读取的公开简介或 README。"
+        };
+        status.textContent = messages[result.state] ?? "暂时无法生成解读，请稍后再试。";
+        return;
+      }
+      const fields = node("dl", "analysis-fields");
+      const { summary, audience, gettingStarted } = result.analysis;
+      for (const [label, value] of [["项目用途", summary], ["适合谁", audience], ["怎么上手", gettingStarted]]) {
+        fields.append(node("dt", "", label), node("dd", "", value));
+      }
+      content.replaceChildren(fields, externalLink("https://github.com/" + repo, "打开 GitHub 仓库", "button button-subtle"));
+      if (result.cached && dialog.open && content.isConnected) byId("dialog-eyebrow").textContent = "DeepSeek 解读 · 已保存";
+    } catch {
+      status.textContent = "暂时无法读取项目解读，请稍后再试。";
+    }
+  }
+
   function showRecord(item) {
     const content = document.createDocumentFragment();
     if (item.excerpt) {
@@ -376,14 +430,14 @@
     return current;
   }
 
-  async function fetchJson(url, method = "GET", headers) {
+  async function fetchJson(url, method = "GET", headers, timeout = method === "POST" ? 22_000 : 8_000) {
     const response = await fetch(url, {
       method,
       headers,
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(method === "POST" ? 22_000 : 8_000)
+      signal: AbortSignal.timeout(timeout)
     });
     if (!response.ok) throw new Error("资讯服务暂不可用");
     return response.json();
@@ -450,8 +504,12 @@
   }
 
   document.addEventListener("click", event => {
-    const button = event.target.closest("button[data-article]");
+    const button = event.target.closest("button[data-article], button[data-github-repo]");
     if (!button) return;
+    if (button.dataset.githubRepo && previewKey) {
+      void showGithubAnalysis(button.dataset.githubRepo);
+      return;
+    }
     const item = itemsById.get(button.dataset.article);
     if (item) showRecord(item);
   });

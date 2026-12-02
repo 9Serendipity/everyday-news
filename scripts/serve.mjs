@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -34,6 +34,7 @@ database.exec(`
     snapshot_json TEXT NOT NULL
   );
 `);
+database.exec(readFileSync(new URL("../drizzle/0001_github_repo_analysis.sql", import.meta.url), "utf8"));
 
 function boundStatement(statement, parameters = []) {
   return {
@@ -62,7 +63,12 @@ const DB = {
   }
 };
 
-const env = { DB, DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, useArchive: !previewHash };
+const env = {
+  DB,
+  DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+  GITHUB_ANALYSIS_ACCESS_SHA256: process.env.GITHUB_ANALYSIS_ACCESS_SHA256,
+  useArchive: !previewHash
+};
 const context = {
   waitUntil(promise) {
     promise.catch(error => console.warn("资讯任务暂缓", error.message));

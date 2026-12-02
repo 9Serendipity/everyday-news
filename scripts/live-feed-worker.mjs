@@ -1,6 +1,7 @@
 import { beijingDays, collect, sources } from "./sources.mjs";
 import { analyzeWithTicket, prepareAnalyses } from "./article-analysis.mjs";
 import { readHotlists } from "./hotlists.mjs";
+import { githubAnalysisAllowed, runGithubAnalysis } from "./github-analysis.mjs";
 
 export const feedOrigin = "https://9serendipity.github.io";
 const archiveUrl = "https://raw.githubusercontent.com/9Serendipity/everyday-news/feed-archive/archive.json";
@@ -107,12 +108,18 @@ export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
     const route = url.pathname;
-    if (!["/latest", "/refresh", "/analysis-tickets", "/analyse", "/hotlists"].includes(route)) return new Response(null, { status: 404 });
+    if (!["/latest", "/refresh", "/analysis-tickets", "/analyse", "/hotlists", "/github-analysis"].includes(route)) return new Response(null, { status: 404 });
     const requestOrigin = request.headers.get("Origin");
     if (requestOrigin && requestOrigin !== feedOrigin) return new Response(null, { status: 403 });
     if (route === "/hotlists") {
       if (request.method !== "GET") return new Response(null, { status: 405, headers: apiHeaders });
       return Response.json({ boards: await readHotlists() }, { headers: apiHeaders });
+    }
+    if (route === "/github-analysis" && request.method === "OPTIONS" && requestOrigin === feedOrigin) {
+      return new Response(null, {
+        status: 204,
+        headers: { ...apiHeaders, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Authorization" }
+      });
     }
     if (route === "/analyse" && request.method === "OPTIONS") {
       return new Response(null, {
@@ -132,6 +139,15 @@ export default {
       if (route === "/refresh") {
         const result = await refreshSnapshot(env.DB, Boolean(key), env.useArchive);
         return result ? Response.json(result, { headers: apiHeaders }) : new Response(null, { status: 503, headers: apiHeaders });
+      }
+      if (route === "/github-analysis") {
+        if (!await githubAnalysisAllowed(request.headers.get("Authorization"), env.GITHUB_ANALYSIS_ACCESS_SHA256)) {
+          return new Response(null, { status: 403, headers: apiHeaders });
+        }
+        if (!key) return new Response(null, { status: 503, headers: apiHeaders });
+        const job = runGithubAnalysis(env.DB, url.searchParams.get("repo"), { key });
+        context.waitUntil(job.catch(() => {}));
+        return Response.json(await job, { headers: apiHeaders });
       }
       if (!key) return new Response(null, { status: 503, headers: apiHeaders });
       if (route === "/analysis-tickets") return await analysisTickets(url, env.DB);
