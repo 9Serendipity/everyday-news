@@ -42,4 +42,6 @@ GitHub Actions 在提交代码或手动发布时部署静态文件。手动刷�
 
 本机运行也可通过环境变量配置 `DEEPSEEK_API_KEY` 和可选的 `DEEPSEEK_MODEL`，默认模型为 `deepseek-flash`。
 
+如需让 `npm run refresh` 使用已部署的解读服务，在命令行端配置 `ANALYSIS_SERVICE_URL` 和 `ANALYSIS_SERVICE_TOKEN`。可用 `openssl rand -hex 32` 生成令牌。在服务端把令牌文本的 SHA-256 十六进制摘要设为 `ANALYSIS_SERVICE_TOKEN_SHA256`。可用 `printf %s "$ANALYSIS_SERVICE_TOKEN" | openssl dgst -sha256` 计算摘要。命令行会在需要时同步信源，再请求相应版本的文章解读。Node.js 后端启动时会自动升级现有 SQLite 缓存，保留旧解读与任务记录。
+
 [GitHub Actions 密钥文档](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [DeepSeek API 文档](https://api-docs.deepseek.com/api/create-chat-completion/)

@@ -21,6 +21,7 @@
   const statuses = { ok: "已采集", error: "采集异常", pending: "待采集", demo: "演示" };
   const pageUrl = new URL(location.href);
   const preview = pageUrl.searchParams.get("preview") === "aliyun";
+  const local = pageUrl.protocol === "file:" || (!preview && ["localhost", "127.0.0.1", "[::1]"].includes(pageUrl.hostname));
   const publicFeedService = "https://policy-radar-live-9serendipity.shadymint257.chatgpt.site";
   const feedService = preview
     ? "https://policy-preview-gxqekpovvi.cn-hangzhou.fcapp.run"
@@ -189,12 +190,12 @@
   }
 
   async function readHotlistUpdates() {
-    const result = await fetchJson(new URL("/hotlists", publicFeedService)).catch(() => null);
+    const result = local ? null : await fetchJson(new URL("/hotlists", publicFeedService)).catch(() => null);
     const updates = new Map(hotlistBoards(result).map(board => [board.id, board]));
     const missing = hotlistCards.map(card => card.dataset.hotlist)
-      .filter(id => !updates.has(id) && !hotlists.has(id));
+      .filter(id => !updates.has(id) && (local || !hotlists.has(id)));
     if (missing.length) {
-      const saved = await fetchJson(new URL("./hotlists.json", pageUrl)).catch(() => null);
+      const saved = window.POLICY_HOTLISTS ?? await fetchJson(new URL("./hotlists.json", pageUrl)).catch(() => null);
       for (const board of hotlistBoards(saved)) {
         if (missing.includes(board.id)) updates.set(board.id, { ...board, status: "stale" });
       }
@@ -205,6 +206,7 @@
   async function refreshHotlists() {
     if (refreshHotlistsButton.disabled) return;
     refreshHotlistsButton.disabled = true;
+    refreshHotlistsButton.setAttribute("aria-busy", "true");
     refreshHotlistsButton.textContent = "刷新中…";
     hotlistStatus.textContent = "正在读取热榜";
     byId("hotlist-grid").setAttribute("aria-busy", "true");
@@ -217,14 +219,16 @@
         else if (hotlists.has(id)) hotlists.set(id, { ...hotlists.get(id), status: "stale" });
       }
       const updatedCount = [...hotlists.values()].filter(board => board.status === "ok").length;
-      if (updatedCount === hotlistCards.length) hotlistStatus.textContent = "热榜已更新";
+      if (local && updates.size === hotlistCards.length) hotlistStatus.textContent = "已读取保存的榜单";
+      else if (updatedCount === hotlistCards.length) hotlistStatus.textContent = "热榜已更新";
       else hotlistStatus.textContent = updatedCount ? "部分榜单暂时无法更新" : "暂时无法刷新热榜";
     } finally {
       try { localStorage.setItem(hotlistStorage, JSON.stringify([...hotlists.values()])); } catch {}
       renderHotlists();
       byId("hotlist-grid").setAttribute("aria-busy", "false");
-      refreshHotlistsButton.textContent = "刷新热榜";
+      refreshHotlistsButton.textContent = local ? "重读榜单" : "刷新热榜";
       refreshHotlistsButton.disabled = false;
+      refreshHotlistsButton.removeAttribute("aria-busy");
     }
   }
 
@@ -363,7 +367,7 @@
   }
 
   function updateText() {
-    if (feed.mode !== "live") return "演示快照";
+    if (feed.mode !== "live") return feed.days?.length ? "演示快照 · 截至" + dateText(feed.days.at(-1)) : "演示快照";
     if (!feed.generatedAt) return items.length ? "上次发布的资讯" : "尚未刷新";
     return "上次刷新 " + stampFormat.format(new Date(feed.generatedAt)) + "（北京时间）";
   }
@@ -413,13 +417,13 @@
   function savePreviewFeed(snapshot) {
     if (!preview || !snapshot.checkedAt) return snapshot;
     const previous = readSavedFeed();
-    if (previous?.checkedAt > snapshot.checkedAt) return snapshot;
+    if (previous?.checkedAt > snapshot.checkedAt) return previous;
 
     const retained = (previous?.items ?? []).filter(item => snapshot.days.includes(item.day));
     const merged = new Map(retained.map(item => [item.id, item]));
     for (const item of snapshot.items) {
       const older = merged.get(item.id);
-      const analysis = item.analysis ?? (older?.title === item.title ? older?.analysis : undefined);
+      const analysis = item.analysis ?? (older?.title === item.title && older.day === item.day ? older.analysis : undefined);
       merged.set(item.id, analysis ? { ...item, analysis } : item);
     }
     const items = [...merged.values()].sort(
@@ -459,7 +463,12 @@
 
   async function refreshFeed() {
     if (refreshButton.disabled) return;
+    if (local) {
+      location.reload();
+      return;
+    }
     refreshButton.disabled = true;
+    refreshButton.setAttribute("aria-busy", "true");
     refreshButton.textContent = "刷新中…";
     setRefreshStatus("正在查询官方信源…");
     try {
@@ -481,12 +490,17 @@
       refreshButton.textContent = "解读中…";
       setRefreshStatus(message + " 正在解读 " + count.format(pending.length) + " 条资讯…");
       try {
-        const { requestAnalyses } = await import("./analysis-client.js?v=3");
-        const completed = await requestAnalyses(feedService, pending, results => {
-          const ready = new Map(results.map(({ id, analysis }) => [id, analysis]));
+        const { requestAnalyses } = await import("./analysis-client.js?v=4");
+        const articles = snapshot.versionedAnalyses ? pending.map(id => itemsById.get(id)) : pending;
+        const completed = await requestAnalyses(feedService, articles, results => {
+          const ready = new Map(results.map(result => [result.id, result]));
           showFeed(savePreviewFeed({
             ...feed,
-            items: feed.items.map(item => ready.has(item.id) ? { ...item, analysis: ready.get(item.id) } : item)
+            items: feed.items.map(item => {
+              const row = ready.get(item.id);
+              if (!row || (snapshot.versionedAnalyses && (row.title !== item.title || row.day !== item.day))) return item;
+              return { ...item, analysis: row.analysis };
+            })
           }));
         }, feedHeaders);
         const finished = completed ? " 已显示 " + count.format(completed) + " 条 AI 解读。" : "";
@@ -499,6 +513,7 @@
       setRefreshStatus("刷新未完成，当前显示已保存的资讯。", true);
     } finally {
       refreshButton.disabled = false;
+      refreshButton.removeAttribute("aria-busy");
       refreshButton.textContent = "刷新资讯";
     }
   }
@@ -525,8 +540,11 @@
   refreshButton.addEventListener("click", refreshFeed);
   refreshHotlistsButton.addEventListener("click", refreshHotlists);
   window.addEventListener("hashchange", showView);
-  const local = location.protocol === "file:";
   const bundled = window.POLICY_FEED;
+  if (local) {
+    refreshButton.textContent = "重读快照";
+    refreshHotlistsButton.textContent = "重读榜单";
+  }
   const empty = { mode: "live", days: [], sources: [], items: [], aiEnabled: !preview };
   const savedPreview = previewKey ? readSavedFeed() : null;
   showFeed(savedPreview ?? ((local || bundled?.mode === "live") && bundled ? bundled : empty));
@@ -538,7 +556,8 @@
     const initialFeed = feed;
     setRefreshStatus(loadingFeed);
     loadFeed("/latest").then(snapshot => {
-      if (!feed.generatedAt || Date.parse(snapshot.generatedAt) > Date.parse(feed.generatedAt)) showFeed(snapshot);
+      if (!feed.generatedAt || Date.parse(snapshot.generatedAt) > Date.parse(feed.generatedAt)
+        || (feed === initialFeed && snapshot.generatedAt === feed.generatedAt)) showFeed(snapshot);
       else if (feed === initialFeed && feed.aiEnabled !== snapshot.aiEnabled) {
         showFeed(savePreviewFeed({ ...feed, aiEnabled: snapshot.aiEnabled }));
       }

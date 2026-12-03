@@ -1,12 +1,16 @@
 window.POLICY_FEED = {
   mode: "demo",
+  days: ["2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"],
   aiEnabled: false,
   sources: [
     { id: "gov", name: "中国政府网", shortName: "中国政府网", url: "https://www.gov.cn/zhengce/zuixin/", status: "demo" },
     { id: "ndrc", name: "国家发展和改革委员会", shortName: "国家发改委", url: "https://www.ndrc.gov.cn/xwdt/xwfb/wap_index.html", status: "demo" },
     { id: "pbc", name: "中国人民银行", shortName: "人民银行", url: "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/index.html", status: "demo" },
     { id: "csrc", name: "中国证券监督管理委员会", shortName: "证监会", url: "https://www.csrc.gov.cn/csrc/c100028/common_xq_list.shtml?tab=02", status: "demo" },
-    { id: "nda", name: "国家数据局", shortName: "国家数据局", url: "https://www.nda.gov.cn/sjj/zwgk/tzgg/list/index_pc_1.html", status: "demo" }
+    { id: "nda", name: "国家数据局", shortName: "国家数据局", url: "https://www.nda.gov.cn/sjj/zwgk/tzgg/list/index_pc_1.html", status: "demo" },
+    { id: "miit", name: "工业和信息化部", shortName: "工信部", url: "https://www.miit.gov.cn/", status: "demo" },
+    { id: "nbs", name: "国家统计局", shortName: "国家统计局", url: "https://www.stats.gov.cn/", status: "demo" },
+    { id: "nfra", name: "国家金融监督管理总局", shortName: "金融监管总局", url: "https://www.nfra.gov.cn/", status: "demo" }
   ],
   items: [
     {

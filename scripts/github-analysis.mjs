@@ -1,21 +1,12 @@
 import { load } from "cheerio";
+import { sha256 } from "./access.mjs";
 import { analyzeRepository } from "./deepseek.mjs";
 
+export { bearerMatches as githubAnalysisAllowed } from "./access.mjs";
+
 const githubOrigin = "https://github.com/";
-const hashPattern = /^[a-f0-9]{64}$/;
 const repoPattern = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i;
 const retryAfter = 75_000;
-const encoder = new TextEncoder();
-
-async function sha256(text) {
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(text));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-export async function githubAnalysisAllowed(authorization, verifier) {
-  const proof = /^Bearer ([a-f0-9]{64})$/.exec(authorization ?? "")?.[1];
-  return Boolean(proof && hashPattern.test(verifier ?? "") && await sha256(proof) === verifier);
-}
 
 async function loadRepository(repo, request) {
   const response = await request(githubOrigin + repo, {
