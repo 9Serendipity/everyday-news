@@ -1,24 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="sky" x2=".85" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#73a9ff"/><stop offset=".46" stop-color="#4769ed"/><stop offset="1" stop-color="#39379b"/>
-    </linearGradient>
-    <radialGradient id="light" cx=".22" cy="0" r="1">
-      <stop stop-color="#c7f7ff" stop-opacity=".6"/><stop offset=".68" stop-color="#8396ff" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="sweep" x1="0" y1="1" x2="1" y2="0">
-      <stop stop-color="#acd8ff" stop-opacity=".05"/><stop offset="1" stop-color="#efffff" stop-opacity=".68"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="30" fill="url(#sky)"/>
-  <rect width="128" height="128" rx="30" fill="url(#light)"/>
-  <rect x="2" y="2" width="124" height="124" rx="29" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2"/>
-  <g fill="none" stroke="#f5faff" stroke-width="4">
-    <circle cx="64" cy="65" r="40" opacity=".86"/>
-    <circle cx="64" cy="65" r="25" opacity=".7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <rect x=".6" y=".6" width="38.8" height="38.8" rx="10.3" fill="#f2f1eb" stroke="#d6d6cd" stroke-width="1.2"/>
+  <g fill="none" stroke="#393e37" stroke-width="2.05" stroke-linecap="round">
+    <path d="M24.2 8.8a12.4 12.4 0 1 0 7.5 7.5"/>
+    <path d="M22.2 14a6.9 6.9 0 1 0 4.3 4.3"/>
+    <path d="m20 20.5 9.5-9.5"/>
   </g>
-  <path d="M64 65 61 25a40 40 0 0 1 31 11Z" fill="url(#sweep)"/>
-  <path d="m64 65 28-29" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="64" cy="65" r="6" fill="#fff"/>
-  <circle cx="87" cy="75" r="5" fill="#a0ffe7"/>
+  <circle cx="20" cy="20.5" r="1.9" fill="#393e37"/>
 </svg>

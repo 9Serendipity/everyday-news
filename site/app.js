@@ -43,8 +43,10 @@
   const dialog = byId("detail-dialog");
   const dialogContent = byId("dialog-content");
   const refreshButton = byId("refresh-feed");
+  const refreshLabel = refreshButton.querySelector("span");
   const refreshStatus = byId("refresh-feed-status");
   const refreshHotlistsButton = byId("refresh-hotlists");
+  const refreshHotlistsLabel = refreshHotlistsButton.querySelector("span");
   const hotlistStatus = byId("hotlist-status");
   const hotlistCards = [...document.querySelectorAll("[data-hotlist]")];
 
@@ -53,6 +55,17 @@
     if (className) element.className = className;
     if (value) element.textContent = value;
     return element;
+  }
+
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ui-icon");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const use = document.createElementNS(svg.namespaceURI, "use");
+    use.setAttribute("href", "#icon-" + name);
+    svg.append(use);
+    return svg;
   }
 
   function beijingDay(time = Date.now()) {
@@ -79,12 +92,13 @@
     return sources.get(item.sourceId)?.shortName ?? item.sourceId;
   }
 
-  function externalLink(url, label, className) {
+  function externalLink(url, label, className, iconName) {
     if (typeof url !== "string" || !url.startsWith("https://")) return node("span", "", "");
     const anchor = node("a", className, label);
     anchor.href = url;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
+    if (iconName) anchor.append(icon(iconName));
     return anchor;
   }
 
@@ -125,7 +139,7 @@
 
   function renderRecords() {
     const records = items.slice(0, limit).map(createRecord);
-    if (!records.length) records.push(node("p", "empty", "近 7 天暂无资讯。"));
+    if (!records.length && feed !== empty) records.push(node("p", "empty", "近 7 天暂无资讯。"));
     byId("feed-list").replaceChildren(...records);
     byId("load-more").hidden = items.length <= limit;
   }
@@ -166,8 +180,14 @@
         if (entries.length > hotlistPreviewCount) {
           const more = node("details", "hotlist-more");
           more.open = Boolean(wasOpen);
-          const rest = hotlistItems(entries.slice(hotlistPreviewCount), hotlistPreviewCount + 1, includeAnalysis);
-          more.append(node("summary", "", "查看更多"), rest);
+          const remaining = entries.slice(hotlistPreviewCount);
+          const summary = node("summary");
+          summary.append(
+            icon("chevron"),
+            node("span", "when-closed", "展开其余 " + count.format(remaining.length) + " 条"),
+            node("span", "when-open", "收起")
+          );
+          more.append(summary, hotlistItems(remaining, hotlistPreviewCount + 1, includeAnalysis));
           elements.push(more);
         }
       }
@@ -207,7 +227,7 @@
     if (refreshHotlistsButton.disabled) return;
     refreshHotlistsButton.disabled = true;
     refreshHotlistsButton.setAttribute("aria-busy", "true");
-    refreshHotlistsButton.textContent = "刷新中…";
+    refreshHotlistsLabel.textContent = "刷新中…";
     hotlistStatus.textContent = "正在读取热榜";
     byId("hotlist-grid").setAttribute("aria-busy", "true");
     try {
@@ -226,7 +246,7 @@
       try { localStorage.setItem(hotlistStorage, JSON.stringify([...hotlists.values()])); } catch {}
       renderHotlists();
       byId("hotlist-grid").setAttribute("aria-busy", "false");
-      refreshHotlistsButton.textContent = local ? "重读榜单" : "刷新热榜";
+      refreshHotlistsLabel.textContent = local ? "重读榜单" : "刷新热榜";
       refreshHotlistsButton.disabled = false;
       refreshHotlistsButton.removeAttribute("aria-busy");
     }
@@ -324,7 +344,7 @@
       for (const [label, value] of [["项目用途", summary], ["适合谁", audience], ["怎么上手", gettingStarted]]) {
         fields.append(node("dt", "", label), node("dd", "", value));
       }
-      content.replaceChildren(fields, externalLink("https://github.com/" + repo, "打开 GitHub 仓库", "button button-subtle"));
+      content.replaceChildren(fields, externalLink("https://github.com/" + repo, "打开 GitHub 仓库", "button button-subtle", "external"));
       if (result.cached && dialog.open && content.isConnected) byId("dialog-eyebrow").textContent = "DeepSeek 解读 · 已保存";
     } catch {
       status.textContent = "暂时无法读取项目解读，请稍后再试。";
@@ -362,7 +382,7 @@
       analysis.append(node("h3", "", "AI 解读"), node("p", "", status));
       content.append(analysis);
     }
-    content.append(externalLink(item.url, "查看官方原文", "button button-accent"));
+    content.append(externalLink(item.url, "查看官方原文", "button button-accent", "external"));
     displayDialog(item.title, sourceName(item) + " · " + dateText(item.day), content);
   }
 
@@ -456,11 +476,6 @@
     return savePreviewFeed({ ...snapshot, mode: "live", generatedAt: snapshot.checkedAt });
   }
 
-  function setRefreshStatus(message, visible = false) {
-    refreshStatus.classList.toggle("sr-only", !visible);
-    refreshStatus.textContent = message;
-  }
-
   async function refreshFeed() {
     if (refreshButton.disabled) return;
     if (local) {
@@ -469,8 +484,8 @@
     }
     refreshButton.disabled = true;
     refreshButton.setAttribute("aria-busy", "true");
-    refreshButton.textContent = "刷新中…";
-    setRefreshStatus("正在查询官方信源…");
+    refreshLabel.textContent = "刷新中…";
+    refreshStatus.textContent = "正在查询官方信源…";
     try {
       const snapshot = await loadFeed("/refresh", "POST");
       const knownIds = new Set(items.map(item => item.id));
@@ -484,11 +499,11 @@
       const pending = (snapshot.analysisCandidates ?? snapshot.analysisIds ?? [])
         .filter(id => itemsById.has(id) && !itemsById.get(id).analysis)
         .slice(0, analysisLimit);
-      setRefreshStatus(message);
+      refreshStatus.textContent = message;
       if (!pending.length) return;
 
-      refreshButton.textContent = "解读中…";
-      setRefreshStatus(message + " 正在解读 " + count.format(pending.length) + " 条资讯…");
+      refreshLabel.textContent = "解读中…";
+      refreshStatus.textContent = message + " 正在解读 " + count.format(pending.length) + " 条资讯…";
       try {
         const { requestAnalyses } = await import("./analysis-client.js?v=4");
         const articles = snapshot.versionedAnalyses ? pending.map(id => itemsById.get(id)) : pending;
@@ -504,17 +519,17 @@
           }));
         }, feedHeaders);
         const finished = completed ? " 已显示 " + count.format(completed) + " 条 AI 解读。" : "";
-        if (completed < pending.length) setRefreshStatus("部分资讯可在下次刷新时重试解读。", true);
-        else setRefreshStatus(message + finished);
+        const retry = completed < pending.length ? " 部分资讯可在下次刷新时重试解读。" : "";
+        refreshStatus.textContent = message + finished + retry;
       } catch {
-        setRefreshStatus("下次手动刷新时可重试 AI 解读。", true);
+        refreshStatus.textContent = message + " 下次手动刷新时可重试 AI 解读。";
       }
     } catch {
-      setRefreshStatus("刷新未完成，当前显示已保存的资讯。", true);
+      refreshStatus.textContent = items.length ? "刷新未完成，当前显示已保存的资讯。" : "刷新未完成，请稍后重试。";
     } finally {
       refreshButton.disabled = false;
       refreshButton.removeAttribute("aria-busy");
-      refreshButton.textContent = "刷新资讯";
+      refreshLabel.textContent = "刷新资讯";
     }
   }
 
@@ -542,8 +557,11 @@
   window.addEventListener("hashchange", showView);
   const bundled = window.POLICY_FEED;
   if (local) {
-    refreshButton.textContent = "重读快照";
-    refreshHotlistsButton.textContent = "重读榜单";
+    refreshLabel.textContent = "重读快照";
+    refreshHotlistsLabel.textContent = "重读榜单";
+    if (bundled && performance.getEntriesByType("navigation")[0]?.type === "reload") {
+      refreshStatus.textContent = "已重新读取本地快照。";
+    }
   }
   const empty = { mode: "live", days: [], sources: [], items: [], aiEnabled: !preview };
   const savedPreview = previewKey ? readSavedFeed() : null;
@@ -551,19 +569,19 @@
   showView();
   if (preview && !previewKey) {
     refreshButton.disabled = true;
-    setRefreshStatus("请通过你的政策雷达专用链接打开。", true);
+    refreshStatus.textContent = "请通过你的政策雷达专用链接打开。";
   } else if (!local) {
     const initialFeed = feed;
-    setRefreshStatus(loadingFeed);
+    refreshStatus.textContent = loadingFeed;
     loadFeed("/latest").then(snapshot => {
       if (!feed.generatedAt || Date.parse(snapshot.generatedAt) > Date.parse(feed.generatedAt)
         || (feed === initialFeed && snapshot.generatedAt === feed.generatedAt)) showFeed(snapshot);
       else if (feed === initialFeed && feed.aiEnabled !== snapshot.aiEnabled) {
         showFeed(savePreviewFeed({ ...feed, aiEnabled: snapshot.aiEnabled }));
       }
-      if (refreshStatus.textContent === loadingFeed) setRefreshStatus("");
+      if (refreshStatus.textContent === loadingFeed) refreshStatus.textContent = "";
     }).catch(() => {
-      if (refreshStatus.textContent === loadingFeed) setRefreshStatus("暂时无法读取已保存的资讯。", true);
+      if (refreshStatus.textContent === loadingFeed) refreshStatus.textContent = "暂时无法读取已保存的资讯。";
     });
   }
 })();

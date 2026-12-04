@@ -9,24 +9,57 @@
   <meta name="apple-mobile-web-app-title" content="政策雷达">
   <meta name="description" content="政策雷达汇集最近 7 天发布的官方政策、监管动态和产业新闻，提供原文链接与解读。">
   <title>政策雷达 · 政策与市场观察</title>
-  <link rel="icon" href="./favicon.png?v=2" type="image/png">
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=13">
+  <link rel="icon" href="./favicon.png?v=3" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=3">
+  <link rel="manifest" href="./manifest.webmanifest?v=3">
+  <link rel="stylesheet" href="./style.css?v=14">
   <script defer src="./feed-data.js"></script>
-  <script defer src="./app.js?v=21"></script>
+  <script defer src="./app.js?v=22"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳至内容</a>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="icon-news" viewBox="0 0 20 20">
+      <rect x="3" y="3" width="14" height="14" rx="2.5"/>
+      <path d="M6.5 7h7m-7 3h7m-7 3h4"/>
+    </symbol>
+    <symbol id="icon-rank" viewBox="0 0 20 20">
+      <path d="M8 5h8M8 10h6M8 15h4"/>
+      <g fill="currentColor" stroke="none"><circle cx="4.2" cy="5" r="1"/><circle cx="4.2" cy="10" r="1"/><circle cx="4.2" cy="15" r="1"/></g>
+    </symbol>
+    <symbol id="icon-signal" viewBox="0 0 20 20">
+      <circle cx="10" cy="9" r="1.45"/><path d="M10 10.5v6M6.7 5.7a4.7 4.7 0 0 0 0 6.6m6.6-6.6a4.7 4.7 0 0 1 0 6.6M4.1 3.4a8.1 8.1 0 0 0 0 11.2M15.9 3.4a8.1 8.1 0 0 1 0 11.2"/>
+    </symbol>
+    <symbol id="icon-refresh" viewBox="0 0 20 20">
+      <path d="M16 8.1a6.2 6.2 0 1 0 .1 3.9M16.3 4.3v4.1h-4.1"/>
+    </symbol>
+    <symbol id="icon-code" viewBox="0 0 20 20">
+      <path d="m6 6-4 4 4 4m8-8 4 4-4 4m-3-10-2 12"/>
+    </symbol>
+    <symbol id="icon-globe" viewBox="0 0 20 20">
+      <circle cx="10" cy="10" r="7"/><ellipse cx="10" cy="10" rx="3.1" ry="7"/><path d="M3 10h14"/>
+    </symbol>
+    <symbol id="icon-chart" viewBox="0 0 20 20">
+      <path d="M3 16.4h14M5.2 13.2V9.4m4.8 3.8V6m4.8 7.2V3.5"/>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+    <symbol id="icon-external" viewBox="0 0 20 20"><path d="M5.5 14.5 14.5 5.5M6 5.5h8.5V14"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></symbol>
+  </svg>
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="#overview">
-        <img class="brand-mark" src="./radar-mark.svg" width="40" height="40" alt="">
+        <img class="brand-mark" src="./radar-mark.svg?v=3" width="40" height="40" alt="">
         <span>政策雷达</span>
       </a>
       <nav class="nav" aria-label="主导航">
-        <a href="#overview" data-view="overview" aria-current="page">近 7 天资讯</a>
-        <a href="#newsnow" data-view="newsnow">NewsNow 热榜</a>
+        <a href="#overview" data-view="overview" aria-current="page">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-news"/></svg>近 7 天资讯
+        </a>
+        <a href="#newsnow" data-view="newsnow">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-rank"/></svg>NewsNow 热榜
+        </a>
       </nav>
       <span id="feed-mode" class="mode"></span>
     </div>
@@ -36,16 +69,20 @@
     <div id="overview">
       <section class="source-overview" aria-labelledby="source-status-heading">
         <header class="source-overview-header">
-          <h1 id="source-status-heading">信源状态</h1>
-          <button type="button" id="refresh-feed" class="button button-subtle">刷新资讯</button>
+          <h1 id="source-status-heading"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-signal"/></svg>信源状态</h1>
+          <button type="button" id="refresh-feed" class="button button-subtle">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-refresh"/></svg><span>刷新资讯</span>
+          </button>
         </header>
         <ul id="source-status-list" class="source-status-list"></ul>
-        <p id="refresh-feed-status" class="refresh-status sr-only" role="status"></p>
+        <p id="refresh-feed-status" class="refresh-status" role="status" aria-atomic="true"></p>
       </section>
 
       <section id="feed-pane" aria-label="近 7 天资讯">
         <div class="feed-list" id="feed-list"></div>
-        <button type="button" id="load-more" class="button button-subtle load-more" hidden>加载更多</button>
+        <button type="button" id="load-more" class="button button-subtle load-more" hidden>
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>加载更多
+        </button>
         <noscript><p class="empty">请启用 JavaScript 查看资讯。</p></noscript>
       </section>
     </div>
@@ -53,20 +90,22 @@
     <section id="newsnow-view" hidden aria-labelledby="newsnow-heading">
       <h1 id="newsnow-heading" class="sr-only">NewsNow 热榜</h1>
       <div class="hotlist-actions">
-        <p id="hotlist-status" class="sr-only" role="status"></p>
-        <button type="button" id="refresh-hotlists" class="button button-subtle">刷新热榜</button>
+        <p id="hotlist-status" class="refresh-status" role="status" aria-atomic="true"></p>
+        <button type="button" id="refresh-hotlists" class="button button-subtle">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-refresh"/></svg><span>刷新热榜</span>
+        </button>
       </div>
       <div class="hotlist-grid" id="hotlist-grid">
         <section class="hotlist-card" data-hotlist="github" aria-labelledby="github-heading">
-          <h2 id="github-heading">GitHub</h2>
+          <h2 id="github-heading"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-code"/></svg>GitHub</h2>
           <div class="hotlist-content"></div>
         </section>
         <section class="hotlist-card" data-hotlist="kaopu" aria-labelledby="kaopu-heading">
-          <h2 id="kaopu-heading">靠谱新闻</h2>
+          <h2 id="kaopu-heading"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-globe"/></svg>靠谱新闻</h2>
           <div class="hotlist-content"></div>
         </section>
         <section class="hotlist-card" data-hotlist="cls" aria-labelledby="cls-heading">
-          <h2 id="cls-heading">财联社热门</h2>
+          <h2 id="cls-heading"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-chart"/></svg>财联社热门</h2>
           <div class="hotlist-content"></div>
         </section>
       </div>
@@ -82,7 +121,9 @@
     <article class="dialog-body">
       <div class="dialog-top">
         <span id="dialog-eyebrow"></span>
-        <form method="dialog"><button class="dialog-close" value="close" aria-label="关闭详情"></button></form>
+        <form method="dialog"><button class="dialog-close" value="close" aria-label="关闭详情">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
+        </button></form>
       </div>
       <h2 id="dialog-title" tabindex="-1"></h2>
       <div id="dialog-content"></div>
