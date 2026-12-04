@@ -27,6 +27,10 @@ jobs:
           node-version: '24'
       - name: 检查网页脚本
         run: npm run check
+      - name: 验证资讯刷新和解读缓存
+        run: |
+          npm ci --ignore-scripts
+          npm test
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

@@ -1,12 +1,21 @@
 import { beijingDays, collect, sources } from "./sources.mjs";
-import { analyzeWithTicket, prepareAnalyses } from "./article-analysis.mjs";
+import { analyzeWithTicket, findArticleAnalyses, prepareAnalyses } from "./article-analysis.mjs";
+import { bearerMatches } from "./access.mjs";
 import { readHotlists } from "./hotlists.mjs";
-import { githubAnalysisAllowed, runGithubAnalysis } from "./github-analysis.mjs";
+import { runGithubAnalysis } from "./github-analysis.mjs";
 
 export const feedOrigin = "https://9serendipity.github.io";
 const archiveUrl = "https://raw.githubusercontent.com/9Serendipity/everyday-news/feed-archive/archive.json";
 const apiHeaders = { "Access-Control-Allow-Origin": feedOrigin, "Cache-Control": "no-store" };
 const analysisLimit = 50;
+
+export async function isAnalysisServiceRequest(request, env) {
+  if (request.headers.has("Origin")) return false;
+  const path = new URL(request.url).pathname;
+  const allowed = request.method === "GET" && path === "/latest"
+    || request.method === "POST" && ["/refresh", "/analysis-tickets", "/analyse"].includes(path);
+  return allowed && bearerMatches(request.headers.get("Authorization"), env.ANALYSIS_SERVICE_TOKEN_SHA256);
+}
 
 function sourceState({ id, name, shortName, url }, status, checkedAt) {
   return { id, name, shortName, url, status, checkedAt };
@@ -41,12 +50,10 @@ async function archivedSnapshot(useArchive = true) {
 }
 
 async function withSavedAnalyses(db, snapshot, aiEnabled) {
-  const ids = snapshot.items.filter(item => !item.analysis).map(item => item.id);
-  if (!ids.length) return { ...snapshot, aiEnabled };
-  const rows = await db.prepare(
-    "SELECT article_id, result_json FROM article_analysis WHERE result_json IS NOT NULL AND article_id IN (SELECT value FROM json_each(?))"
-  ).bind(JSON.stringify(ids)).all();
-  const saved = new Map(rows.results.map(row => [row.article_id, JSON.parse(row.result_json)]));
+  const pending = snapshot.items.filter(item => !item.analysis);
+  if (!pending.length) return { ...snapshot, aiEnabled };
+  const rows = await findArticleAnalyses(db, pending).all();
+  const saved = new Map(rows.results.filter(row => row.result_json).map(row => [row.article_id, JSON.parse(row.result_json)]));
   const items = snapshot.items.map(item => saved.has(item.id) ? { ...item, analysis: saved.get(item.id) } : item);
   return { ...snapshot, aiEnabled, items };
 }
@@ -68,7 +75,7 @@ async function refreshSnapshot(db, aiEnabled, useArchive) {
   const merged = new Map(retained.map(item => [item.id, item]));
   for (const item of collected) {
     const older = merged.get(item.id);
-    merged.set(item.id, older?.title === item.title ? { ...older, day: item.day } : item);
+    merged.set(item.id, older?.title === item.title && older.day === item.day ? older : item);
   }
   const items = [...merged.values()].sort(
     (first, second) => second.day.localeCompare(first.day) || first.sourceId.localeCompare(second.sourceId)
@@ -86,6 +93,7 @@ async function refreshSnapshot(db, aiEnabled, useArchive) {
     : [];
   return {
     ...current,
+    versionedAnalyses: true,
     analysisIds: analysisCandidates.slice(0, analysisLimit),
     ...(analysisCandidates.length > analysisLimit ? { analysisCandidates } : {})
   };
@@ -99,7 +107,7 @@ async function analysisTickets(url, db) {
   const snapshot = await storedSnapshot(db);
   const days = beijingDays();
   const items = snapshot?.items.filter(item => ids.has(item.id) && days.includes(item.day)) ?? [];
-  const ready = items.filter(item => item.analysis).map(({ id, analysis }) => ({ id, analysis }));
+  const ready = items.filter(item => item.analysis).map(({ id, title, day, analysis }) => ({ id, title, day, analysis }));
   const pending = items.filter(item => !item.analysis);
   return Response.json(await prepareAnalyses(db, pending, ready), { headers: apiHeaders });
 }
@@ -135,13 +143,15 @@ export default {
         return Response.json(await withSavedAnalyses(env.DB, snapshot, Boolean(key)), { headers: apiHeaders });
       }
       if (request.method !== "POST") return new Response(null, { status: 405, headers: apiHeaders });
-      if (requestOrigin !== feedOrigin) return new Response(null, { status: 403, headers: apiHeaders });
+      if (requestOrigin !== feedOrigin && !await isAnalysisServiceRequest(request, env)) {
+        return new Response(null, { status: 403, headers: apiHeaders });
+      }
       if (route === "/refresh") {
         const result = await refreshSnapshot(env.DB, Boolean(key), env.useArchive);
         return result ? Response.json(result, { headers: apiHeaders }) : new Response(null, { status: 503, headers: apiHeaders });
       }
       if (route === "/github-analysis") {
-        if (!await githubAnalysisAllowed(request.headers.get("Authorization"), env.GITHUB_ANALYSIS_ACCESS_SHA256)) {
+        if (!await bearerMatches(request.headers.get("Authorization"), env.GITHUB_ANALYSIS_ACCESS_SHA256)) {
           return new Response(null, { status: 403, headers: apiHeaders });
         }
         if (!key) return new Response(null, { status: 503, headers: apiHeaders });

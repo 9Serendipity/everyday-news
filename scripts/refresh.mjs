@@ -10,6 +10,8 @@ const detailLimit = 24;
 const maximumAnalysisLimit = 50;
 const analysisConcurrency = 4;
 const analysisService = process.env.ANALYSIS_SERVICE_URL?.trim();
+const serviceToken = process.env.ANALYSIS_SERVICE_TOKEN?.trim();
+const serviceHeaders = serviceToken ? { Authorization: "Bearer " + serviceToken } : undefined;
 const requestedLimit = process.env.DEEPSEEK_ANALYSIS_LIMIT?.trim();
 const analysisLimit = requestedLimit ? Number(requestedLimit) : maximumAnalysisLimit;
 if (!Number.isInteger(analysisLimit) || analysisLimit < 0 || analysisLimit > maximumAnalysisLimit) {
@@ -34,10 +36,12 @@ async function writeAtomic(path, value) {
   await rename(pending, path);
 }
 
-async function loadLiveFeed(service, days) {
-  const response = await fetch(new URL("/latest", service), {
+async function loadLiveFeed(service, days, method = "GET") {
+  const response = await fetch(new URL(method === "POST" ? "/refresh" : "/latest", service), {
+    method,
+    headers: serviceHeaders,
     redirect: "error",
-    signal: AbortSignal.timeout(15_000)
+    signal: AbortSignal.timeout(method === "POST" ? 40_000 : 15_000)
   });
   if (!response.ok) throw new Error("HTTP " + response.status);
   const feed = await response.json();
@@ -75,16 +79,20 @@ const sourceStates = sources.map((source, index) => {
     : liveFeed.items.filter(item => item.sourceId === id && days.includes(item.day));
   for (const record of records) {
     const previous = byUrl.get(record.url);
-    byUrl.set(record.url, previous ? {
+    byUrl.set(record.url, previous?.title === record.title && previous.day === record.day ? {
       ...record,
-      excerpt: previous.excerpt ?? "",
-      ...(previous.title === record.title && previous.analysis ? { analysis: previous.analysis } : {})
+      excerpt: record.excerpt || previous.excerpt || "",
+      analysis: record.analysis ?? previous.analysis
     } : record);
   }
   const label = result.status === "fulfilled" ? shortName : shortName + "（实时服务补采）";
   console.log(label + "：" + records.length + " 条");
   return { id, name, shortName, url, status: "ok", checkedAt };
 });
+
+if (sourceStates.every(source => source.status === "error")) {
+  throw new Error("所有信源采集失败，已保留上次的归档和页面快照。");
+}
 
 const items = [...byUrl.values()].sort(
   (first, second) => second.day.localeCompare(first.day) || first.sourceId.localeCompare(second.sourceId)
@@ -117,12 +125,21 @@ for (let start = 0; start < detailItems.length; start += 5) {
 if (analysisService && toAnalyze.length) {
   const pending = new Map(toAnalyze.slice(0, analysisLimit).map(item => [item.id, item]));
   try {
-    await requestAnalyses(analysisService, [...pending.keys()], results => {
+    if (serviceToken) {
+      const remote = liveFeed ?? await loadLiveFeed(analysisService, days).catch(() => null);
+      const indexed = new Map(remote?.items.map(item => [item.id, item]));
+      const needsRefresh = [...pending.values()].some(item => {
+        const saved = indexed.get(item.id);
+        return saved?.title !== item.title || saved.day !== item.day;
+      });
+      if (needsRefresh) await loadLiveFeed(analysisService, days, "POST");
+    }
+    await requestAnalyses(analysisService, [...pending.values()], results => {
       for (const { id, analysis } of results) {
         const item = pending.get(id);
         if (item) item.analysis = analysis;
       }
-    });
+    }, serviceHeaders);
   } catch (error) {
     console.warn("解读稍后更新：" + error.message);
   }

@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import worker, { feedOrigin } from "./live-feed-worker.mjs";
+import worker, { feedOrigin, isAnalysisServiceRequest } from "./live-feed-worker.mjs";
 
 const previewDigest = process.env.FEED_PREVIEW_KEY_SHA256;
 if (previewDigest && !/^[a-f0-9]{64}$/.test(previewDigest)) {
@@ -35,6 +35,15 @@ database.exec(`
   );
 `);
 database.exec(readFileSync(new URL("../drizzle/0001_github_repo_analysis.sql", import.meta.url), "utf8"));
+database.exec("BEGIN IMMEDIATE");
+try {
+  const versioned = database.prepare("SELECT 1 FROM pragma_table_xinfo('article_analysis') WHERE name = 'source_title'").get();
+  if (!versioned) database.exec(readFileSync(new URL("../drizzle/0002_article_versions.sql", import.meta.url), "utf8"));
+  database.exec("COMMIT");
+} catch (error) {
+  database.exec("ROLLBACK");
+  throw error;
+}
 
 function boundStatement(statement, parameters = []) {
   return {
@@ -66,6 +75,7 @@ const DB = {
 const env = {
   DB,
   DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+  ANALYSIS_SERVICE_TOKEN_SHA256: process.env.ANALYSIS_SERVICE_TOKEN_SHA256,
   GITHUB_ANALYSIS_ACCESS_SHA256: process.env.GITHUB_ANALYSIS_ACCESS_SHA256,
   useArchive: !previewHash
 };
@@ -76,7 +86,6 @@ const context = {
 };
 
 function allowPreviewRequest(request, response) {
-  if (!previewHash) return true;
   const origin = request.headers.origin;
   const headers = { "Access-Control-Allow-Origin": feedOrigin, "Cache-Control": "no-store" };
   if (origin === feedOrigin && request.method === "OPTIONS") {
@@ -102,8 +111,8 @@ async function respond(incoming, outgoing) {
       outgoing.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
       return;
     }
-    if (!allowPreviewRequest(incoming, outgoing)) return;
     const request = new Request(url, { method: incoming.method, headers: incoming.headers });
+    if (previewHash && !await isAnalysisServiceRequest(request, env) && !allowPreviewRequest(incoming, outgoing)) return;
     const response = await worker.fetch(request, env, context);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body && incoming.method !== "HEAD") {
@@ -117,6 +126,7 @@ async function respond(incoming, outgoing) {
 }
 
 const port = Number(process.env.PORT || 8080);
-createServer(respond).listen(port, "0.0.0.0", () => {
-  console.log("Policy Radar API listening on port " + port);
+const server = createServer(respond);
+server.listen(port, "0.0.0.0", () => {
+  console.log("Policy Radar API listening on port " + server.address().port);
 });
